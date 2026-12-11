@@ -1,10 +1,39 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v20.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v21.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
-JackTik v20 — TikTok downloader bot (Telegram webhook, Vercel serverless).
+JackTik v21 — TikTok downloader bot (Telegram webhook, Vercel serverless).
+
+What changed in v21 — the owner import of the 139-emoji pack "finished" with
+  only 10 emoji and the bot said "ready" (screenshots 2026-12-11 19:45–19:47).
+  Two code bugs, both verified in v20:
+  (1) SILENT SKIPS + FALSE "READY": every per-item download / upload / add
+    failure was swallowed into a `skipped` counter with only a log line, and
+    the owner-import "done" branch sent the success message whenever at least
+    one set existed — without ever mentioning the skipped count (the generic
+    clone branch did show it; the owner branch did not). So 129 failures
+    looked like success. v21 records every failed item (index + the FIRST
+    real Telegram error) in the resume state; a run that ends with failures
+    NEVER sends the "ready" message — it sends a partial message (done count,
+    failed count, first error in plain Kurdish) with a button to retry ONLY
+    the failed items (a group that already created a set gets its missing
+    stickers ADDED to that set, not a second pack). A flood-control
+    (RetryAfter) failure stops the run at once and offers Continue instead
+    of burning through the rest of the pack failing the same way.
+  (2) RESUME STATE: v20 saved the items as a JSON list and only tested the
+    uploaded-file_id reuse against an in-memory fake store, never through
+    JSON / Firebase-shaped storage; and every resume sent a brand-new
+    "0/139" progress message instead of editing one (the screenshots showed
+    the same "0/139" over and over). v21 saves items / groups / done /
+    failed as explicit {"0": …, "1": …} dicts (Firebase-safe — a JSON list
+    can change shape through Firebase), normalises every list-like field
+    (including each item's `em` list) on load, and reuses ONE progress
+    message, editing it on every run and resume.
+  • v19/v20 behaviour is otherwise unchanged: the suffix truth
+    (_by_tiktok_downloader_jack_robot, never _by_j4ck_721s), owner-only
+    import, title 𝐉𝐀𝐂𝐊𝐎🪐🌦️, and the v20 resume/mode-loss fixes.
 
 What changed in v20 — owner premium-emoji import failed SILENTLY, two causes
   (1) MODE LOST: the owner tapped the owner-import button, then sent an
@@ -453,6 +482,11 @@ L["ku"] = {
     "pkt_mode_fail": "⚠️ نەتوانرا دۆخی بۆتەکە تۆمار بکرێت. تکایە دوگمەکە دووبارە دابگرە.",
     "pkt_link_nostate": "📦 ئەم لینکە پاکێجێکی ستیکەر/ئیمۆجییە — دوگمەیەک هەڵبژێرە 👇",
     "pkt_owner_import_done": "🎉 <b>پاکێجی ئیمۆجی پرێمیومەکەت ئامادە کرا!</b>\n\n📦 {title}\n🔢 {n} ئیمۆجی\n🔗 {link}\n\nئەم پاکێجە هی خاوەن بۆتە — @j4ck_721s",
+    "pkt_partial": "⚠️ <b>تەنیا {done} لە {total} {unit} کۆپی کرا</b> — {fail} دانە سەرکەوتوو نەبوون.\n\nهۆکار: <code>{err}</code>\n\nئەوانەی سەرکەوتوون لە پاکێجەکەدان{link_txt} — دوگمەی خوارەوە دابگرە بۆ ئەوەی تەنیا ئەوانەی نەبوون دووبارە بکرێن.",
+    "pkt_retry_failed": "🔁 دووبارەکردنەوەی ئەوانەی نەبوون ({n})",
+    "pkt_retry_start": "🔁 ئەوانەی نەبوون دووبارە دەکرێن… {n} دانە",
+    "pkt_unit_emoji": "ئیمۆجی",
+    "pkt_unit_sticker": "ستیکەر",
     "pkt_suffix_fallback": "ℹ️ تێلیگرام ناوی <code>_by_j4ck_721s</code>ی قبوڵ نەکرد، چونکە کۆتایی لینکەکە دەبێت ناوی بۆتەکە بێت. پاکێجەکە بە <code>_by_{bot}</code> دروست کرا و کاردەکات. _by_j4ck_721s بەم بۆتە نابێت، چونکە @j4ck_721s ئەکاونتی خۆتە، نەک بۆتەکە.",
     "pkt_toemoji_already": "ℹ️ ئەم پاکێجە خۆی پاکێجی ئیمۆجی پرێمیومە — پێویستی بە گۆڕین نییە.",
     "pkt_tosticker_notemoji": "⚠️ ئەمە پاکێجی ئیمۆجی پرێمیوم نییە — لینکی پاکێجێکی ئیمۆجی بنێرە:\n<code>t.me/addemoji/…</code>",
@@ -909,6 +943,11 @@ L["en"] = {
     "pkt_mode_fail": "⚠️ The bot could not save this mode. Please tap the button again.",
     "pkt_link_nostate": "📦 This link is a sticker/emoji pack — pick a button 👇",
     "pkt_owner_import_done": "🎉 <b>Your premium-emoji pack is ready!</b>\n\n📦 {title}\n🔢 {n} emoji\n🔗 {link}\n\nThis pack belongs to the bot owner — @j4ck_721s",
+    "pkt_partial": "⚠️ <b>Only {done} of {total} {unit} were copied</b> — {fail} failed.\n\nReason: <code>{err}</code>\n\nThe ones that worked are in the pack{link_txt} — tap below to retry only the failed ones.",
+    "pkt_retry_failed": "🔁 Retry the failed ones ({n})",
+    "pkt_retry_start": "🔁 Retrying the failed ones… {n}",
+    "pkt_unit_emoji": "emoji",
+    "pkt_unit_sticker": "stickers",
     "pkt_suffix_fallback": "ℹ️ Telegram did not accept <code>_by_j4ck_721s</code>, because the link must end with the bot's username. The pack was created as <code>_by_{bot}</code> and it works. _by_j4ck_721s is not possible with this bot, because @j4ck_721s is your personal account, not the bot.",
     "pkt_toemoji_already": "ℹ️ This pack is already a premium-emoji pack — nothing to convert.",
     "pkt_tosticker_notemoji": "⚠️ This is not a premium-emoji pack — send an emoji-pack link:\n<code>t.me/addemoji/…</code>",
@@ -1361,6 +1400,11 @@ L["ar"] = {
     "pkt_mode_fail": "⚠️ تعذّر حفظ هذا الوضع. اضغط الزر مرة أخرى.",
     "pkt_link_nostate": "📦 هذا الرابط لحزمة ملصقات/إيموجي — اختر زرًا 👇",
     "pkt_owner_import_done": "🎉 <b>حزمة الإيموجي المميز جاهزة!</b>\n\n📦 {title}\n🔢 {n} إيموجي\n🔗 {link}\n\nهذه الحزمة لمالك البوت — @j4ck_721s",
+    "pkt_partial": "⚠️ <b>تم نسخ {done} من أصل {total} {unit} فقط</b> — فشل {fail}.\n\nالسبب: <code>{err}</code>\n\nالتي نجحت موجودة في الحزمة{link_txt} — اضغط أدناه لإعادة المحاولة للفاشلة فقط.",
+    "pkt_retry_failed": "🔁 إعادة محاولة الفاشلة ({n})",
+    "pkt_retry_start": "🔁 جارٍ إعادة محاولة الفاشلة… {n}",
+    "pkt_unit_emoji": "إيموجي",
+    "pkt_unit_sticker": "ملصقات",
     "pkt_suffix_fallback": "ℹ️ لم يقبل تيليجرام الاسم <code>_by_j4ck_721s</code>، لأن نهاية الرابط يجب أن تكون اسم البوت. أُنشئت الحزمة باسم <code>_by_{bot}</code> وهي تعمل. _by_j4ck_721s غير ممكن مع هذا البوت، لأن @j4ck_721s هو حسابك الشخصي وليس البوت.",
     "pkt_toemoji_already": "ℹ️ هذه الحزمة هي أصلًا حزمة إيموجي مميز — لا تحتاج إلى تحويل.",
     "pkt_tosticker_notemoji": "⚠️ هذه ليست حزمة إيموجي مميز — أرسل رابط حزمة إيموجي:\n<code>t.me/addemoji/…</code>",
@@ -4134,6 +4178,19 @@ async def route(cb: CB, data: str):
         await cb.answer()
         return await _pkt_clone_run(cb.ctx, uid, cb.q.message.chat_id, lang, st, time.monotonic())
 
+    if data == "pkt_retry_failed":
+        # v21: a partial run's "retry only the failed ones" button — the
+        # retried stickers are ADDED to the set(s) already created, and the
+        # final message reports the whole job, not just the retry.
+        st = await pkt_load(uid)
+        rst = _pkt_retry_state(st) if st else None
+        if not rst:
+            return await cb.answer(cb.t("pkt_expired"), True)
+        await cb.answer()
+        await cb.ctx.bot.send_message(cb.q.message.chat_id,
+                                   tx(lang, "pkt_retry_start", n=len(rst["items"])))
+        return await _pkt_clone_run(cb.ctx, uid, cb.q.message.chat_id, lang, rst, time.monotonic())
+
     if data == "pkt_cancel":
         await cb.answer()
         await pkt_clear(uid)
@@ -6570,13 +6627,30 @@ def _pkt_file_obj(data: bytes, fmt: str):
     return f
 
 
-async def _pkt_download(ctx, fid: str) -> bytes | None:
+def _pkt_short_err(e: BaseException | str | None, limit: int = 140) -> str:
+    """First-failure text for the user: short, one line, never empty."""
+    s = str(e or "").strip().replace("\n", " ")
+    return (s[:limit] or e.__class__.__name__) if not isinstance(e, str) else (s[:limit] or "failed")
+
+
+def _pkt_is_rate_limit(e: BaseException | str | None) -> bool:
+    """True for Telegram flood control (RetryAfter / 429): hammering the
+    rest of the pack would fail the same way, so the run stops at once."""
+    s = str(e or "").lower()
+    return ("retry after" in s or "retry in" in s or "too many requests" in s
+            or "flood" in s or "429" in s)
+
+
+async def _pkt_download(ctx, fid: str) -> tuple[bytes | None, str | None]:
+    """→ (bytes | None, error text | None). v21: the error is RETURNED, not
+    just logged — v20 threw it away, so 129 failed downloads looked like
+    129 silent skips and nobody could ever say why."""
     try:
         f = await ctx.bot.get_file(fid)
-        return bytes(await f.download_as_bytearray())
+        return bytes(await f.download_as_bytearray()), None
     except TelegramError as e:
         log.info("pkt download failed: %s", e)
-        return None
+        return None, _pkt_short_err(e)
 
 
 async def _pkt_upload(ctx, uid: int, data: bytes, fmt: str) -> str:
@@ -6652,7 +6726,7 @@ async def _pkt_try_create(ctx, uid: int, base: str, tag: str, title: str, sticke
 
 async def _pkt_make_input(ctx, uid: int, fid: str, fmt: str, emojis: list, mask=None):
     """Download one sticker and upload it → InputSticker, or None when it cannot be fetched."""
-    data = await _pkt_download(ctx, fid)
+    data, _derr = await _pkt_download(ctx, fid)
     if not data:
         return None
     try:
@@ -6751,13 +6825,149 @@ async def pkt_run_clone(ctx, uid: int, chat_id: int, lang: str, name: str) -> No
     return await _pkt_clone_run(ctx, uid, chat_id, lang, state, time.monotonic())
 
 
+def _pkt_as_dict_list(vals) -> dict:
+    """Firebase-safe form of a list: explicit {"0": v, "1": v, …} instead of
+    a JSON list. Firebase stores JSON lists as objects with numeric keys and
+    reading them back can change shape (a list with a gap comes back as an
+    object); an explicit dict round-trips exactly, and _pkt_list()
+    normalises it back to a list on load."""
+    return {str(i): v for i, v in enumerate(list(vals))}
+
+
+def _pkt_emoji_list(it: dict) -> list:
+    """An item's emoji list, normalised through _pkt_list: Firebase may hand
+    a one-item list back as {"0": "😀"}, and list({"0": "😀"}) would be the
+    key "0" — an invalid emoji that Telegram rejects."""
+    return _pkt_list(it.get("em") or ["⭐"]) or ["⭐"]
+
+
+async def _pkt_merge_owner_packs(ctx, done_names: list) -> None:
+    """Merge finished owner pack(s) into the bot's premium-emoji map."""
+    for cname in done_names:
+        try:
+            new_st = await ctx.bot.get_sticker_set(cname)
+        except TelegramError:
+            continue
+        table = {}
+        for s in new_st.stickers:
+            key, cid = (getattr(s, "emoji", "") or "").replace("\ufe0f", ""), getattr(s, "custom_emoji_id", None)
+            if key and cid and key not in table:
+                table[key] = str(cid)
+        if table:
+            await pe_merge_packs([(cname, table)])
+
+
+def _pkt_partial_kb(lang: str, n_failed: int, done_names: list, stype: str) -> Kb:
+    rows = [[Btn(tx(lang, "pkt_retry_failed", n=n_failed), callback_data="pkt_retry_failed")]]
+    for name in done_names:
+        rows.append([Btn(f"🔗 {clip(name, 40)}", url=pkt_pack_url(name, stype))])
+    rows.append([Btn(tx(lang, "b_delete"), callback_data="close")])
+    return Kb(rows)
+
+
+async def _pkt_status(ctx, chat_id: int, lang: str, state: dict, done_n: int, total: int):
+    """The run's ONE progress message: edit the previous run's message when
+    its id is stored in the state, else send a new one. → (message object,
+    status_msg dict to store). v20 sent a brand-new "0/139" on every resume
+    — the screenshots showed the same progress message over and over."""
+    text = tx(lang, "pkt_clone_progress", done=done_n, total=total)
+    sm = state.get("status_msg") or {}
+    mid = sm.get("mid")
+    if mid:
+        try:
+            msg = await ctx.bot.edit_message_text(chat_id=sm.get("chat") or chat_id,
+                                                  message_id=mid, text=text)
+            return msg, {"chat": chat_id, "mid": getattr(msg, "message_id", mid)}
+        except TelegramError as e:
+            log.info("pkt status edit failed: %s", e)
+    msg = await ctx.bot.send_message(chat_id, text)
+    return msg, {"chat": chat_id, "mid": getattr(msg, "message_id", None)}
+
+
+def _pkt_store_state(state: dict, items: list, groups: list, done_names: list,
+                     group_names: list, idx: int, done_n: int, skipped: int,
+                     failed, fail_err: str, fail_kind: str, cur_name, cur_created: bool,
+                     gi: int, title: str, stype: str, status_msg: dict, g: dict) -> None:
+    """Write the resumable state back into `state` (in place) in Firebase-safe
+    form: every list is an explicit {"0": …} dict, so `up` file_ids and the
+    failed-item list survive the round-trip exactly."""
+    state.update({"items": _pkt_as_dict_list(items),
+                  "idx": idx, "done_n": done_n, "skipped": skipped,
+                  "failed": _pkt_as_dict_list(sorted(failed)),
+                  "fail_err": fail_err or "", "fail_kind": fail_kind or "",
+                  "done": _pkt_as_dict_list(done_names),
+                  "group_names": _pkt_as_dict_list(group_names),
+                  "name": cur_name, "created": cur_created,
+                  "groups": _pkt_as_dict_list(groups), "gi": gi,
+                  "fmt": g["fmt"], "limit": int(g["limit"]), "base": g["base"],
+                  "title": title, "stype": stype,
+                  "status_msg": status_msg or {}})
+
+
+def _pkt_retry_state(st: dict | None) -> dict | None:
+    """Build a fresh resumable state from ONLY the failed items of a
+    finished-but-partial run. Groups keep their format; a group that already
+    created a set gets append_to = that set, so the retried stickers are
+    ADDED to the existing pack instead of starting a second one. Cumulative
+    done_n / total / done names are carried over, so the final message
+    reports the whole job."""
+    if not st or st.get("mode") != "clone_resume":
+        return None
+    items = _pkt_list(st.get("items") or [])
+    failed = sorted({int(f) for f in _pkt_list(st.get("failed") or [])
+                     if str(f).isdigit()})
+    if not failed:
+        return None
+    groups = _pkt_list(st.get("groups") or [])
+    if not groups:
+        groups = [{"fmt": st.get("fmt") or "static", "stype": st.get("stype") or "regular",
+                   "limit": int(st.get("limit") or PKT_MAX_STATIC),
+                   "base": st.get("base") or "stickers",
+                   "title": st.get("title") or "Stickers",
+                   "start": 0, "end": len(items)}]
+    group_names = _pkt_list(st.get("group_names") or [])
+    group_names += [None] * (len(groups) - len(group_names))
+    new_items, new_groups = [], []
+    for gi, g in enumerate(groups):
+        fitems = [items[i] for i in failed if int(g["start"]) <= i < int(g["end"])]
+        if not fitems:
+            continue
+        new_groups.append({"fmt": g["fmt"], "stype": g["stype"], "limit": int(g["limit"]),
+                           "base": g["base"], "title": g["title"],
+                           "start": len(new_items), "end": len(new_items) + len(fitems),
+                           "append_to": group_names[gi] if gi < len(group_names) else None})
+        new_items.extend(fitems)
+    if not new_items:
+        return None
+    return {"mode": "clone_resume", "items": new_items, "idx": 0,
+            "done_n": int(st.get("done_n") or 0), "skipped": 0,
+            "failed": [], "fail_err": "", "fail_kind": "",
+            "done": _pkt_list(st.get("done") or []),
+            "group_names": [g.get("append_to") for g in new_groups],
+            "name": None, "created": False, "groups": new_groups, "gi": 0,
+            "fmt": new_groups[0]["fmt"], "limit": new_groups[0]["limit"],
+            "base": new_groups[0]["base"], "title": st.get("title") or new_groups[0]["title"],
+            "stype": st.get("stype") or new_groups[0]["stype"],
+            "total": int(st.get("total") or len(items)),
+            "owner_import": bool(st.get("owner_import")),
+            "done_key": st.get("done_key"), "fail_key": st.get("fail_key"),
+            "status_msg": st.get("status_msg") or {}}
+
+
 async def _pkt_clone_run(ctx, uid: int, chat_id: int, lang: str, state: dict, started: float) -> str:
     """Clone loop: create the current part with its first 50 stickers, add the
     rest one by one. Returns 'done' · 'resume' (time ran out — state saved, the
     user taps ⏭️ to continue) · 'busy'.
     v20: one run can carry several format GROUPS (e.g. a custom-emoji pack
     with static + animated stickers — each group becomes its own set, in
-    order). Legacy states without "groups" (v18/v19) behave exactly as before."""
+    order). Legacy states without "groups" (v18/v19) behave exactly as before.
+    v21: failures are NEVER silent. Every failed item is recorded (index +
+    the FIRST real Telegram error) in the state; a run that ends with
+    failures NEVER sends the "ready" message — it sends a partial message
+    (done count, failed count, first error) with a button to retry only the
+    failed items. Uploaded file_ids are saved as an explicit dict so they
+    survive the Firebase round-trip, and the run reuses ONE progress
+    message, editing it instead of sending a new one on every resume."""
     if not await acquire_lock(uid):
         await ctx.bot.send_message(chat_id, tx(lang, "busy_msg"))
         return "busy"
@@ -6776,14 +6986,38 @@ async def _pkt_clone_run(ctx, uid: int, chat_id: int, lang: str, state: dict, st
                        "start": 0, "end": total}]
         gi = int(state.get("gi") or 0)
         done_names = _pkt_list(state.get("done") or [])
+        group_names = _pkt_list(state.get("group_names") or [])
+        group_names += [None] * (len(groups) - len(group_names))
         idx = int(state.get("idx") or 0)
         done_n = int(state.get("done_n") or 0)
         skipped = int(state.get("skipped") or 0)
+        failed = set()
+        for _f in _pkt_list(state.get("failed") or []):
+            try:
+                failed.add(int(_f))
+            except (TypeError, ValueError):
+                pass
+        done_idx = set()
+        fail_err = str(state.get("fail_err") or "")
+        fail_kind = str(state.get("fail_kind") or "")
         cur_name = state.get("name")
         cur_created = bool(state.get("created"))
         final_title = state.get("title") or groups[0]["title"]
         final_stype = state.get("stype") or groups[0]["stype"]
-        status = await ctx.bot.send_message(chat_id, tx(lang, "pkt_clone_progress", done=done_n, total=total))
+
+        def _note_fail(i: int, kind: str, err: str) -> None:
+            nonlocal fail_err, fail_kind, skipped
+            if i not in failed:
+                failed.add(i)
+                skipped += 1
+            if not fail_err:
+                fail_err, fail_kind = _pkt_short_err(err), kind
+
+        def _unfail(i: int) -> None:
+            failed.discard(i)
+
+        def _cur_group() -> dict:
+            return groups[gi] if gi < len(groups) else groups[-1]
 
         async def _save_resume() -> str:
             # If the set for this part does not exist yet, the stickers already
@@ -6791,21 +7025,46 @@ async def _pkt_clone_run(ctx, uid: int, chat_id: int, lang: str, state: dict, st
             # part start on resume (their uploaded file_ids are kept in `up`,
             # so they are not downloaded/uploaded twice). Once the set exists,
             # added stickers are final and idx must not move back.
-            g = groups[gi] if gi < len(groups) else groups[-1]
+            g = _cur_group()
             gstart = int(g["start"])
             glimit = int(g["limit"])
             part_start = gstart + ((idx - gstart) // glimit) * glimit if idx > gstart else gstart
             save_idx = part_start if not cur_created else idx
-            state.update({"items": items, "idx": save_idx, "done_n": done_n, "skipped": skipped,
-                          "done": done_names, "name": cur_name, "created": cur_created,
-                          "groups": groups, "gi": gi,
-                          "fmt": g["fmt"], "limit": glimit, "base": g["base"],
-                          "title": final_title, "stype": g["stype"]})
+            _pkt_store_state(state, items, groups, done_names, group_names,
+                             save_idx, done_n, skipped, failed, fail_err, fail_kind,
+                             cur_name, cur_created, gi, final_title, final_stype, status_msg, g)
             await pkt_save(uid, state)
             left = total - idx
-            await ctx.bot.send_message(chat_id, tx(lang, "pkt_clone_progress", done=done_n, total=total),
-                                       reply_markup=pkt_clone_more_kb(lang, left))
+            await safe_edit(status, tx(lang, "pkt_clone_progress", done=done_n, total=total),
+                            pkt_clone_more_kb(lang, left))
             return "resume"
+
+        async def _finish_partial() -> str:
+            """The run is over but items failed: save a retry state and tell
+            the user exactly how many failed and why — never 'ready'."""
+            _pkt_store_state(state, items, groups, done_names, group_names,
+                             idx, done_n, skipped, failed, fail_err, fail_kind,
+                             cur_name, cur_created, gi, final_title, final_stype, status_msg,
+                             _cur_group())
+            await pkt_save(uid, state)
+            if state.get("owner_import"):
+                await _pkt_merge_owner_packs(ctx, done_names)
+            link_txt = ""
+            if done_names:
+                link_txt = "\n🔗 " + pkt_pack_url(done_names[0], state.get("stype") or final_stype)
+            unit = tx(lang, "pkt_unit_emoji"
+                      if (state.get("stype") or final_stype) == "custom_emoji"
+                      else "pkt_unit_sticker")
+            await ctx.bot.send_message(
+                chat_id,
+                tx(lang, "pkt_partial", done=done_n, total=total, unit=unit,
+                   fail=len(failed), err=esc(fail_err or "—"), link_txt=link_txt)
+                + pkt_fallback_note(lang),
+                reply_markup=_pkt_partial_kb(lang, len(failed), done_names,
+                                             state.get("stype") or final_stype))
+            return "done"
+
+        status, status_msg = await _pkt_status(ctx, chat_id, lang, state, done_n, total)
 
         while gi < len(groups):
             g = groups[gi]
@@ -6813,6 +7072,11 @@ async def _pkt_clone_run(ctx, uid: int, chat_id: int, lang: str, state: dict, st
             limit = int(g["limit"])
             base, title_g = g["base"], g["title"]
             gstart, gend = int(g["start"]), int(g["end"])
+            append_to = g.get("append_to")
+            if append_to and not cur_created:
+                # retry run: this group's set already exists — add the
+                # missing stickers to it instead of creating a second pack
+                cur_name, cur_created = append_to, True
             if idx < gstart:
                 idx = gstart
             while idx < gend:
@@ -6821,28 +7085,35 @@ async def _pkt_clone_run(ctx, uid: int, chat_id: int, lang: str, state: dict, st
                 if not cur_created:
                     boundary = gstart + ((idx - gstart) // limit + 1) * limit
                     chunk_end = min(idx + PKT_CREATE_FIRST, boundary, gend)
+                    chunk_start = idx
                     inputs = []
+                    input_idx = []
                     while idx < chunk_end and len(inputs) < PKT_CREATE_FIRST:
                         it = items[idx]
                         if time.monotonic() - started > FUNC_BUDGET - 12:
                             return await _save_resume()
                         up = it.get("up")
                         if not up:
-                            data = await _pkt_download(ctx, it["fid"])
+                            data, derr = await _pkt_download(ctx, it["fid"])
                             if not data:
+                                _note_fail(idx, "download", derr or "download failed")
+                                if _pkt_is_rate_limit(derr):
+                                    return await _save_resume()
                                 idx += 1
-                                skipped += 1
                                 continue
                             try:
                                 up = await _pkt_upload(ctx, uid, data, fmt)
                             except TelegramError as e:
-                                log.info("pkt clone upload failed: %s", e)
+                                _note_fail(idx, "upload", str(e))
+                                if isinstance(e, RetryAfter) or _pkt_is_rate_limit(e):
+                                    return await _save_resume()
                                 idx += 1
-                                skipped += 1
                                 continue
                             it["up"] = up
-                        inputs.append(_pkt_input_sticker(up, fmt, it.get("em") or ["⭐"],
+                        inputs.append(_pkt_input_sticker(up, fmt, _pkt_emoji_list(it),
                                                          _pkt_mask_obj(it.get("mask"))))
+                        input_idx.append(idx)
+                        _unfail(idx)
                         idx += 1
                     if not inputs:
                         if idx >= gend:
@@ -6859,15 +7130,24 @@ async def _pkt_clone_run(ctx, uid: int, chat_id: int, lang: str, state: dict, st
                         cur_name = await _pkt_try_create(ctx, uid, base, tag, part_title, inputs, fmt, stype)
                     except (TelegramError, TypeError) as e:
                         log.info("pkt clone create failed: %s", e)
+                        for _i in range(chunk_start, gend):
+                            _note_fail(_i, "create", str(e))
                         await report_error(ctx, e, "pkt_clone")
-                        await ctx.bot.send_message(chat_id, tx(lang, state.get("fail_key") or "pkt_clone_fail"))
-                        return "done"
+                        if _pkt_is_rate_limit(e):
+                            return await _save_resume()
+                        # the rest of this group cannot be added without a
+                        # set — they stay in `failed`, so the retry button
+                        # offers them again instead of dropping them
+                        idx = gend
+                        break
                     done_names.append(cur_name)
+                    group_names[gi] = cur_name
+                    done_idx.update(input_idx)
                     done_n += len(inputs)
                     cur_created = True
                     await safe_edit(status, tx(lang, "pkt_clone_progress", done=done_n, total=total))
                     continue
-                if (idx - gstart) % limit == 0:          # part is full (limit == 50 right after a create)
+                if not append_to and (idx - gstart) % limit == 0:   # part is full (limit == 50 right after a create)
                     cur_created, cur_name = False, None
                     continue
                 it = items[idx]
@@ -6875,51 +7155,55 @@ async def _pkt_clone_run(ctx, uid: int, chat_id: int, lang: str, state: dict, st
                     return await _save_resume()
                 up = it.get("up")
                 if not up:
-                    data = await _pkt_download(ctx, it["fid"])
+                    data, derr = await _pkt_download(ctx, it["fid"])
                     if not data:
+                        _note_fail(idx, "download", derr or "download failed")
+                        if _pkt_is_rate_limit(derr):
+                            return await _save_resume()
                         idx += 1
-                        skipped += 1
                         continue
                     try:
                         up = await _pkt_upload(ctx, uid, data, fmt)
                     except TelegramError as e:
-                        log.info("pkt clone upload failed: %s", e)
+                        _note_fail(idx, "upload", str(e))
+                        if isinstance(e, RetryAfter) or _pkt_is_rate_limit(e):
+                            return await _save_resume()
                         idx += 1
-                        skipped += 1
                         continue
                     it["up"] = up
                 try:
                     await ctx.bot.add_sticker_to_set(
                         user_id=uid, name=cur_name,
-                        sticker=_pkt_input_sticker(up, fmt, it.get("em") or ["⭐"], _pkt_mask_obj(it.get("mask"))))
+                        sticker=_pkt_input_sticker(up, fmt, _pkt_emoji_list(it), _pkt_mask_obj(it.get("mask"))))
                     done_n += 1
+                    done_idx.add(idx)
+                    _unfail(idx)
                 except TelegramError as e:
                     log.info("pkt clone add failed: %s", e)
-                    skipped += 1
+                    _note_fail(idx, "add", str(e))
+                    if isinstance(e, RetryAfter) or _pkt_is_rate_limit(e):
+                        idx += 1
+                        return await _save_resume()
                 idx += 1
                 if done_n % 5 == 0:
                     await safe_edit(status, tx(lang, "pkt_clone_progress", done=done_n, total=total))
             gi += 1
             cur_created, cur_name = False, None
 
+        # every item is done, failed, or neither — an item that is neither
+        # must never be reported as done: count it as failed instead
+        for _i in range(len(items)):
+            if _i not in done_idx and _i not in failed:
+                _note_fail(_i, fail_kind or "unknown", fail_err or "not completed")
+        if failed:
+            return await _finish_partial()
         await pkt_clear(uid)
         if not done_names:
             await ctx.bot.send_message(chat_id, tx(lang, state.get("fail_key") or "pkt_clone_fail"))
             return "done"
         if state.get("owner_import"):
             # merge the NEW pack(s) into the bot's premium-emoji map
-            for cname in done_names:
-                try:
-                    new_st = await ctx.bot.get_sticker_set(cname)
-                except TelegramError:
-                    continue
-                table = {}
-                for s in new_st.stickers:
-                    key, cid = (getattr(s, "emoji", "") or "").replace("\ufe0f", ""), getattr(s, "custom_emoji_id", None)
-                    if key and cid and key not in table:
-                        table[key] = str(cid)
-                if table:
-                    await pe_merge_packs([(cname, table)])
+            await _pkt_merge_owner_packs(ctx, done_names)
             link = pkt_pack_url(done_names[0], "custom_emoji")
             await ctx.bot.send_message(
                 chat_id, tx(lang, "pkt_owner_import_done", title=esc(OWNER_PACK_TITLE), n=done_n, link=esc(link))
@@ -6934,10 +7218,20 @@ async def _pkt_clone_run(ctx, uid: int, chat_id: int, lang: str, state: dict, st
         return "done"
     except Exception as e:                                              # noqa: BLE001 — user gets a clean message
         await report_error(ctx, e, "pkt_clone")
+        if failed or done_n:
+            # something was already done or failed: report it honestly
+            # (with a retry button) instead of a bare "failed" message
+            try:
+                if idx < len(items):
+                    _note_fail(idx, "error", str(e))
+                return await _finish_partial()
+            except Exception:                                           # noqa: BLE001 — fall back to the plain fail text
+                pass
         await ctx.bot.send_message(chat_id, tx(lang, state.get("fail_key") or "pkt_clone_fail"))
         return "done"
     finally:
         await release_lock(uid)
+
 
 
 # ── B) sticker → premium emoji ────────────────────────────────────────────────
@@ -6957,9 +7251,11 @@ def _pkt_group_state(items_by_fmt: dict, base: str, title: str, stype: str, **ex
     if not items:
         return None
     state = {"mode": "clone_resume", "items": items, "idx": 0, "done_n": 0, "skipped": 0,
-             "done": [], "name": None, "created": False, "groups": groups, "gi": 0,
+             "failed": [], "fail_err": "", "fail_kind": "",
+             "done": [], "group_names": [None] * len(groups),
+             "name": None, "created": False, "groups": groups, "gi": 0,
              "fmt": groups[0]["fmt"], "limit": groups[0]["limit"], "base": base,
-             "title": title, "stype": stype, "total": len(items)}
+             "title": title, "stype": stype, "total": len(items), "status_msg": {}}
     state.update(extra)
     return state
 
@@ -8185,7 +8481,7 @@ code{direction:ltr;unicode-bidi:embed;background:#0d1322;border:1px solid var(--
 .foot a{color:var(--acc);text-decoration:none}
 </style></head><body><div class="wrap">
 <div class="hero"><div class="logo">🎬</div><h1>JackTik Bot</h1>
-<div class="sub">TikTok Downloader · Telegram · v20</div>
+<div class="sub">TikTok Downloader · Telegram · v21</div>
 <div class="badge __BADGE__"><span class="dot"></span>__BADGE_TEXT__</div></div>
 __BODY__
 <div class="foot">Made with ♥ by <a href="https://t.me/__DEV__">__DEV_TXT__</a> · <a href="__CH__">Channel</a></div>
