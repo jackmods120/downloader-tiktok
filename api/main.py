@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v22.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v23.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -13,6 +13,15 @@ What changed in v16 (stage 1)
   • New buttons under every video: 🎞 GIF · 🧩 Sticker · 💬 Comments (top 50 + .txt file).
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
+
+What changed in v23
+  • Premium-emoji import (section 9e) now MERGES packs instead of replacing:
+    send one pack link or many links in a single message (up to 20) and every
+    pack's emoji are added to the ones already saved; an emoji already saved
+    keeps its current premium version, new packs only fill the gaps. The reply
+    reports how many were newly added and the new total. "Remove pack" in the
+    panel still clears everything. Nothing else changed; the sticker & emoji
+    section removed in v22 stays removed.
 
 What changed in v22
   • Voice/video downloads are verified BEFORE sending: every downloaded file is
@@ -359,8 +368,8 @@ L["ku"] = {
     "b_pe_pack": "📦 زیادکردنی پاکێجی ئیمۆجی",
     "b_pe_test": "🧪 تاقیکردنەوە",
     "b_pe_del": "🗑 سڕینەوەی پاکێج",
-    "pe_ask_pack": "📦 <b>پاکێجی ئیمۆجی</b>\n\nلینکی پاکێجێکی ئیمۆجی بنێرە، وەک <code>t.me/addemoji/...</code>\n\nئیمۆجییەکی پریمیۆم لە تێلیگرام دابگرە، ناوی پاکێجەکەی نیشان دەدات و لینکەکەی دەتوانیت کۆپی بکەیت.",
-    "pe_pack_ok": "✅ پاکێجی <b>{pack}</b> خرایە ناو بۆتەکە ({n} ئیمۆجی). ئێستا «تاقیکردنەوە» دابگرە.",
+    "pe_ask_pack": "📦 <b>پاکێجی ئیمۆجی</b>\n\nلینکی پاکێجێکی ئیمۆجی بنێرە، وەک <code>t.me/addemoji/...</code>\nدەتوانیت چەند لینکێکیش لە یەک نامەدا بنێریت؛ هەموویان پێکەوە دەبن و هیچیان نەسڕدرێتەوە.",
+    "pe_pack_ok": "✅ <b>{pack}</b> خرایە ناو بۆتەکە: {added} ئیمۆجی نوێ زیاد بوو، کۆی گشتی ئێستا {n} ئیمۆجییە. ئێستا «تاقیکردنەوە» دابگرە.",
     "pe_pack_bad": "❌ {why}",
     "pe_why_link": "لینکەکە دروست نییە. وەک t.me/addemoji/ناو بینێرە.",
     "pe_why_type": "ئەمە پاکێجی ئیمۆجی نییە (پاکێجی ستیکەرە)، یان هیچ ئیمۆجییەکی تێدا نییە.",
@@ -738,8 +747,8 @@ L["en"] = {
     "b_pe_pack": "📦 Add an emoji pack",
     "b_pe_test": "🧪 Test",
     "b_pe_del": "🗑 Remove pack",
-    "pe_ask_pack": "📦 <b>Emoji pack</b>\n\nSend the link of an emoji pack, like <code>t.me/addemoji/...</code>\n\nTap a premium emoji in Telegram and it shows its pack — you can copy the pack's link.",
-    "pe_pack_ok": "✅ Pack <b>{pack}</b> added ({n} emoji). Now tap \"Test\".",
+    "pe_ask_pack": "📦 <b>Emoji pack</b>\n\nSend the link of an emoji pack, like <code>t.me/addemoji/...</code>\nYou can also send several links in one message; they are merged and nothing is removed.",
+    "pe_pack_ok": "✅ <b>{pack}</b> added: {added} new emoji, {n} in total now. Now tap \"Test\".",
     "pe_pack_bad": "❌ {why}",
     "pe_why_link": "That link is not valid. Send it like t.me/addemoji/name.",
     "pe_why_type": "This is not an emoji pack (it is a sticker pack), or it has no emoji.",
@@ -1113,8 +1122,8 @@ L["ar"] = {
     "b_pe_pack": "📦 إضافة حزمة إيموجي",
     "b_pe_test": "🧪 اختبار",
     "b_pe_del": "🗑 حذف الحزمة",
-    "pe_ask_pack": "📦 <b>حزمة الإيموجي</b>\n\nأرسل رابط حزمة إيموجي، مثل <code>t.me/addemoji/...</code>\n\nاضغط على إيموجي مميز في تيليجرام ليظهر اسم حزمته ويمكنك نسخ رابطها.",
-    "pe_pack_ok": "✅ أُضيفت الحزمة <b>{pack}</b> ({n} إيموجي). الآن اضغط «اختبار».",
+    "pe_ask_pack": "📦 <b>حزمة الإيموجي</b>\n\nأرسل رابط حزمة إيموجي، مثل <code>t.me/addemoji/...</code>\nيمكنك أيضًا إرسال عدة روابط في رسالة واحدة؛ تُدمج كلها ولا يُحذف شيء.",
+    "pe_pack_ok": "✅ أُضيفت <b>{pack}</b>: {added} إيموجي جديد، والمجموع الآن {n}. الآن اضغط «اختبار».",
     "pe_pack_bad": "❌ {why}",
     "pe_why_link": "الرابط غير صالح. أرسله بهذا الشكل t.me/addemoji/name.",
     "pe_why_type": "هذه ليست حزمة إيموجي (إنها حزمة ملصقات)، أو لا تحتوي على إيموجي.",
@@ -5237,28 +5246,53 @@ async def pe_test(ctx, chat_id: int, kind: str) -> tuple:
 
 
 async def pe_import_pack(ctx, raw: str) -> tuple:
-    """A custom-emoji pack link/name → the emoji table (each pack emoji is paired with its normal emoji). → (ok, text key, kwargs)"""
+    """Custom-emoji pack link(s) → MERGED into the saved emoji table.
+
+    One link or many links in a single message (up to 20). Each pack emoji is paired
+    with its normal emoji; an emoji already saved keeps its current premium version,
+    so earlier packs win and later packs only fill the gaps. → (ok, text key, kwargs)"""
     raw = (raw or "").strip()
-    m = re.search(r"(?:addemoji|addstickers)/([A-Za-z0-9_]+)", raw) or re.fullmatch(r"([A-Za-z0-9_]{3,64})", raw)
-    if not m:
+    names = re.findall(r"(?:addemoji|addstickers)/([A-Za-z0-9_]+)", raw)
+    if not names:
+        m = re.fullmatch(r"([A-Za-z0-9_]{3,64})", raw)
+        names = [m.group(1)] if m else []
+    names = list(dict.fromkeys(names))[:20]
+    if not names:
         return False, "pe_why_link", {}
-    name = m.group(1)
-    try:
-        st = await ctx.bot.get_sticker_set(name)
-    except TelegramError as e:
-        return False, "pe_why_find", {"err": esc(str(e)[:120])}
-    if str(getattr(st, "sticker_type", "") or "").lower() != "custom_emoji":
+    saved = await db_get("sys/pemoji", {}) or {}
+    table: dict = dict(saved.get("map") or {}) if isinstance(saved, dict) else {}
+    if not table and _PE["map"]:
+        table = dict(_PE["map"])
+    before, done, failed = len(table), [], []
+    for name in names:
+        try:
+            st = await ctx.bot.get_sticker_set(name)
+        except TelegramError as e:
+            failed.append(name)
+            if len(names) == 1:
+                return False, "pe_why_find", {"err": esc(str(e)[:120])}
+            continue
+        if str(getattr(st, "sticker_type", "") or "").lower() != "custom_emoji":
+            failed.append(name)
+            if len(names) == 1:
+                return False, "pe_why_type", {}
+            continue
+        got = 0
+        for s in st.stickers:
+            key, cid = (getattr(s, "emoji", "") or "").replace("\ufe0f", ""), getattr(s, "custom_emoji_id", None)
+            if key and cid and key not in table:
+                table[key] = str(cid)
+                got += 1
+        done.append(name)
+        log.info("pe import %s: +%d new, total %d", name, got, len(table))
+    if not done or not table:
         return False, "pe_why_type", {}
-    table: dict = {}
-    for s in st.stickers:
-        key, cid = (getattr(s, "emoji", "") or "").replace("\ufe0f", ""), getattr(s, "custom_emoji_id", None)
-        if key and cid and key not in table:
-            table[key] = str(cid)
-    if not table:
-        return False, "pe_why_type", {}
-    await db_put("sys/pemoji", {"pack": name, "map": table})
-    pe_set_map(table, name)
-    return True, "pe_pack_ok", {"pack": esc(name), "n": len(table)}
+    label = ", ".join(done) if len(done) <= 3 else f"{len(done)} packs"
+    if failed:
+        label += f" (failed: {', '.join(failed)})"
+    await db_put("sys/pemoji", {"pack": label, "map": table})
+    pe_set_map(table, label)
+    return True, "pe_pack_ok", {"pack": esc(label), "added": len(table) - before, "n": len(table)}
 
 
 async def pe_admin_view(cb: "CB", note: str = "") -> None:
@@ -6726,7 +6760,7 @@ code{direction:ltr;unicode-bidi:embed;background:#0d1322;border:1px solid var(--
 .foot a{color:var(--acc);text-decoration:none}
 </style></head><body><div class="wrap">
 <div class="hero"><div class="logo">🎬</div><h1>JackTik Bot</h1>
-<div class="sub">TikTok Downloader · Telegram · v22</div>
+<div class="sub">TikTok Downloader · Telegram · v23</div>
 <div class="badge __BADGE__"><span class="dot"></span>__BADGE_TEXT__</div></div>
 __BODY__
 <div class="foot">Made with ♥ by <a href="https://t.me/__DEV__">__DEV_TXT__</a> · <a href="__CH__">Channel</a></div>
