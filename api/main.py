@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v25.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v26.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -13,6 +13,13 @@ What changed in v16 (stage 1)
   • New buttons under every video: 🎞 GIF · 🧩 Sticker · 💬 Comments (top 50 + .txt file).
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
+
+What changed in v26
+  • The main menu (welcome) picture is now the USER'S OWN Telegram profile
+    photo instead of the fixed welcome image. If the user has no profile
+    photo (or privacy hides it), the old welcome image is used as before,
+    and if that is missing too, the plain text menu. The profile page edits
+    the same message, so it shows the user's photo as well.
 
 What changed in v25
   • Premium-emoji import: emoji whose character Firebase forbids in a key
@@ -3325,9 +3332,18 @@ _welcome_fid: dict = {"id": None}
 
 
 async def send_menu(ctx, chat_id: int, uid: int, lang: str, name: str) -> None:
-    """Main menu = the welcome picture, with the welcome text as its caption and the menu buttons under it
-    (falls back to the plain text menu if the picture is missing or the caption is too long)."""
+    """Main menu = the user's own profile photo, with the welcome text as its caption and the menu
+    buttons under it (falls back to the fixed welcome picture, then to the plain text menu)."""
     text, kb = menu_view(uid, lang, name)
+    if len(plain(text)) <= 1000:
+        try:
+            photos = await ctx.bot.get_user_profile_photos(uid, limit=1)
+            if photos.total_count and photos.photos and photos.photos[0]:
+                await ctx.bot.send_photo(chat_id, photos.photos[0][-1].file_id,
+                                         caption=text, reply_markup=kb)
+                return
+        except TelegramError as e:
+            log.info("profile photo unavailable for %s: %s", uid, e)
     if len(plain(text)) <= 1000 and (os.path.exists(WELCOME_IMG) or _welcome_fid["id"] or DB_URL):
         try:
             fid = _welcome_fid["id"] or (await db_get("sys/welcome_fid") if DB_URL else None)
@@ -6787,7 +6803,7 @@ code{direction:ltr;unicode-bidi:embed;background:#0d1322;border:1px solid var(--
 .foot a{color:var(--acc);text-decoration:none}
 </style></head><body><div class="wrap">
 <div class="hero"><div class="logo">🎬</div><h1>JackTik Bot</h1>
-<div class="sub">TikTok Downloader · Telegram · v25</div>
+<div class="sub">TikTok Downloader · Telegram · v26</div>
 <div class="badge __BADGE__"><span class="dot"></span>__BADGE_TEXT__</div></div>
 __BODY__
 <div class="foot">Made with ♥ by <a href="https://t.me/__DEV__">__DEV_TXT__</a> · <a href="__CH__">Channel</a></div>
