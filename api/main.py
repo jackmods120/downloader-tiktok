@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v24.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v25.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -13,6 +13,12 @@ What changed in v16 (stage 1)
   • New buttons under every video: 🎞 GIF · 🧩 Sticker · 💬 Comments (top 50 + .txt file).
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
+
+What changed in v25
+  • Premium-emoji import: emoji whose character Firebase forbids in a key
+    (. $ # [ ] / — e.g. the # keycap) are skipped instead of poisoning the
+    whole save. One such emoji in a pack used to make the entire merged
+    table fail to write. Everything else saves and is verified as in v24.
 
 What changed in v24
   • Premium-emoji import now VERIFIES the save: the merged table is written to
@@ -5014,7 +5020,8 @@ _SKIP_CLOSE = re.compile(r"</(code|pre|a|tg-emoji)\s*>", re.I)
 
 def pe_set_map(emoji_map: dict, pack: str = "") -> None:
     """Install the {emoji → custom_emoji_id} table and compile the matcher (longest emoji first)."""
-    clean = {str(k).replace("\ufe0f", ""): str(v) for k, v in (emoji_map or {}).items() if k and str(v).isdigit()}
+    clean = {str(k).replace("\ufe0f", ""): str(v) for k, v in (emoji_map or {}).items()
+             if k and str(v).isdigit() and not any(c in str(k) for c in ".$#[]/")}
     _PE["map"], _PE["pack"] = clean, pack or ""
     _PE["rev"] = {v: k for k, v in clean.items()}
     keys = sorted(clean, key=len, reverse=True)
@@ -5290,7 +5297,7 @@ async def pe_import_pack(ctx, raw: str) -> tuple:
         got = 0
         for s in st.stickers:
             key, cid = (getattr(s, "emoji", "") or "").replace("\ufe0f", ""), getattr(s, "custom_emoji_id", None)
-            if key and cid and key not in table:
+            if key and cid and key not in table and not any(c in key for c in ".$#[]/"):
                 table[key] = str(cid)
                 got += 1
         done.append(name)
@@ -6780,7 +6787,7 @@ code{direction:ltr;unicode-bidi:embed;background:#0d1322;border:1px solid var(--
 .foot a{color:var(--acc);text-decoration:none}
 </style></head><body><div class="wrap">
 <div class="hero"><div class="logo">🎬</div><h1>JackTik Bot</h1>
-<div class="sub">TikTok Downloader · Telegram · v24</div>
+<div class="sub">TikTok Downloader · Telegram · v25</div>
 <div class="badge __BADGE__"><span class="dot"></span>__BADGE_TEXT__</div></div>
 __BODY__
 <div class="foot">Made with ♥ by <a href="https://t.me/__DEV__">__DEV_TXT__</a> · <a href="__CH__">Channel</a></div>
