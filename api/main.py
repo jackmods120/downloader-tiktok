@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v23.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v24.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -13,6 +13,13 @@ What changed in v16 (stage 1)
   • New buttons under every video: 🎞 GIF · 🧩 Sticker · 💬 Comments (top 50 + .txt file).
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
+
+What changed in v24
+  • Premium-emoji import now VERIFIES the save: the merged table is written to
+    Firebase, retried once on failure, then read back and counted before the
+    success reply is sent — a failed save is reported instead of a false
+    "added" message. The admin panel force-reloads the config before drawing,
+    so it never shows a stale pack/count. Nothing else changed.
 
 What changed in v23
   • Premium-emoji import (section 9e) now MERGES packs instead of replacing:
@@ -374,6 +381,7 @@ L["ku"] = {
     "pe_why_link": "لینکەکە دروست نییە. وەک t.me/addemoji/ناو بینێرە.",
     "pe_why_type": "ئەمە پاکێجی ئیمۆجی نییە (پاکێجی ستیکەرە)، یان هیچ ئیمۆجییەکی تێدا نییە.",
     "pe_why_find": "پاکێجەکە نەدۆزرایەوە: {err}",
+    "pe_why_save": "ئیمۆجییەکان خوێندرانەوە بەڵام لە داتابەیسەکەدا هەڵنەگیران. دووبارە لینکەکان بنێرەوە.",
     "pe_not_ready": "⚠️ سەرەتا پاکێجی ئیمۆجی زیاد بکە.",
     "pe_no_hooks": "⚠️ نەتوانرا پارێزەرەکە دابمەزرێت. بەکارهێنانی ئەم تایبەتمەندییە ناکرێت لەسەر ئەم وەشانەی کتێبخانە.",
     "pe_test_ok": "✅ تێلیگرام قبوڵی کرد. پەیامی تاقیکردنەوەکە ببینە: ئەگەر ئیمۆجییەکە ئەنیمەیتکراو نەبوو، Premium چالاک نییە.",
@@ -753,6 +761,7 @@ L["en"] = {
     "pe_why_link": "That link is not valid. Send it like t.me/addemoji/name.",
     "pe_why_type": "This is not an emoji pack (it is a sticker pack), or it has no emoji.",
     "pe_why_find": "Pack not found: {err}",
+    "pe_why_save": "The emoji were read but could not be saved to the database. Send the links again.",
     "pe_not_ready": "⚠️ Add an emoji pack first.",
     "pe_no_hooks": "⚠️ The safety layer could not be installed, so this feature can't be used with this library version.",
     "pe_test_ok": "✅ Telegram accepted it. Look at the test message: if the emoji is not animated, Premium is not active.",
@@ -1128,6 +1137,7 @@ L["ar"] = {
     "pe_why_link": "الرابط غير صالح. أرسله بهذا الشكل t.me/addemoji/name.",
     "pe_why_type": "هذه ليست حزمة إيموجي (إنها حزمة ملصقات)، أو لا تحتوي على إيموجي.",
     "pe_why_find": "لم يتم العثور على الحزمة: {err}",
+    "pe_why_save": "تمت قراءة الإيموجي لكن لم تُحفظ في قاعدة البيانات. أرسل الروابط مرة أخرى.",
     "pe_not_ready": "⚠️ أضف حزمة إيموجي أولًا.",
     "pe_no_hooks": "⚠️ تعذّر تركيب طبقة الحماية، لذلك لا يمكن استخدام هذه الميزة مع هذا الإصدار من المكتبة.",
     "pe_test_ok": "✅ قبِلها تيليجرام. انظر إلى رسالة الاختبار: إذا لم يكن الإيموجي متحركًا فإن Premium غير مفعّل.",
@@ -5290,12 +5300,22 @@ async def pe_import_pack(ctx, raw: str) -> tuple:
     label = ", ".join(done) if len(done) <= 3 else f"{len(done)} packs"
     if failed:
         label += f" (failed: {', '.join(failed)})"
-    await db_put("sys/pemoji", {"pack": label, "map": table})
-    pe_set_map(table, label)
-    return True, "pe_pack_ok", {"pack": esc(label), "added": len(table) - before, "n": len(table)}
+    if not await db_put("sys/pemoji", {"pack": label, "map": table}):
+        if not await db_put("sys/pemoji", {"pack": label, "map": table}):   # one retry
+            log.warning("pe import: save failed for %s (%d emoji)", label, len(table))
+            return False, "pe_why_save", {}
+    back = await db_get("sys/pemoji", {}) or {}
+    saved_map = back.get("map") if isinstance(back, dict) else None
+    if not isinstance(saved_map, dict) or len(saved_map) < len(table):
+        log.warning("pe import: read-back mismatch (%s vs %d)", len(saved_map or {}), len(table))
+        return False, "pe_why_save", {}
+    pe_set_map(saved_map, str(back.get("pack") or label))
+    pe_apply_cfg({"pemoji": back})          # switch rendering on right away
+    return True, "pe_pack_ok", {"pack": esc(label), "added": len(table) - before, "n": len(saved_map)}
 
 
 async def pe_admin_view(cb: "CB", note: str = "") -> None:
+    await load_cfg(force=True)
     pe_on, st_on = bool(CFG.get("pe_on")), bool(CFG.get("btn_style"))
     text = cb.t("pe_title", pe=status_word(cb.lang, pe_on), st=status_word(cb.lang, st_on),
                 pack=esc(_PE["pack"] or "—"), n=len(_PE["map"]))
@@ -6760,7 +6780,7 @@ code{direction:ltr;unicode-bidi:embed;background:#0d1322;border:1px solid var(--
 .foot a{color:var(--acc);text-decoration:none}
 </style></head><body><div class="wrap">
 <div class="hero"><div class="logo">🎬</div><h1>JackTik Bot</h1>
-<div class="sub">TikTok Downloader · Telegram · v23</div>
+<div class="sub">TikTok Downloader · Telegram · v24</div>
 <div class="badge __BADGE__"><span class="dot"></span>__BADGE_TEXT__</div></div>
 __BODY__
 <div class="foot">Made with ♥ by <a href="https://t.me/__DEV__">__DEV_TXT__</a> · <a href="__CH__">Channel</a></div>
