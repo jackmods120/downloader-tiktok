@@ -3088,7 +3088,7 @@ async def send_video_file(ctx, chat_id: int, m: dict, data: bytes, kb: Kb):
 async def send_photo_album(ctx, chat_id: int, m: dict, files: list) -> int:
     """Send photos as albums of ≤10. Returns how many were delivered."""
     sent = 0
-    cap = build_caption(m)
+    cap = pe_text(noskin(build_caption(m)))
     for start in range(0, len(files), 10):
         chunk = files[start:start + 10]
         items = []
@@ -5032,24 +5032,65 @@ async def activity_txt(lang: str, tid: int) -> bytes:
 #      Premium emoji only work when the bot's owner account has Telegram Premium (Telegram's rule).
 # ══════════════════════════════════════════════════════════════════════════════
 _PE = {"on": False, "map": {}, "rev": {}, "rx": None, "pack": ""}      # premium-emoji state
+
+
+_SKIN_RE = re.compile("[\U0001F3FB-\U0001F3FF]")
+
+
+def noskin(s):
+    """👍🏻 -> 👍 (removes the skin-tone / white colour modifier)"""
+    return _SKIN_RE.sub("", s) if isinstance(s, str) else s
+
+
+def _is_html_mode(pm) -> bool:
+    try:
+        from telegram._utils.defaultvalue import DefaultValue
+        if isinstance(pm, DefaultValue):
+            pm = pm.value
+    except Exception:                                                   # noqa: BLE001
+        pass
+    return pm in (None, "HTML", ParseMode.HTML)
+
+
+def _pe_load(d) -> dict:
+    """sys/pemoji -> {emoji: id}  (new 'emoji|id' list format + the old map format)"""
+    out: dict = {}
+    if not isinstance(d, dict):
+        return out
+    for item in as_list(d.get("pairs")):
+        if isinstance(item, str) and "|" in item:
+            k, v = item.rsplit("|", 1)
+            if k and v.isdigit():
+                out[k.replace("\ufe0f", "")] = v
+    if isinstance(d.get("map"), dict):
+        for k, v in d["map"].items():
+            out.setdefault(str(k).replace("\ufe0f", ""), str(v))
+    return out
+
+
+def _pe_dump(table: dict) -> list:
+    return [f"{k}|{v}" for k, v in table.items()]
 _STY = {"on": False}                                                    # coloured buttons
 _HOOKS = {"installed": False, "orig": []}                               # wrapped PTB methods (for tests / undo)
 _RAW = {"v": False}                                                     # True → send without any of the extras
 _FAIL = {"ts": 0.0}
-_PE_CAP = 60                                                            # custom emoji per message (Telegram allows 100 entities)
+_PE_CAP = 90                                                            # custom emoji per message (Telegram allows 100 entities)
 _TAG_SPLIT = re.compile(r"(<[^>]*>)")
 _SKIP_OPEN = re.compile(r"<(code|pre|a|tg-emoji)\b", re.I)
 _SKIP_CLOSE = re.compile(r"</(code|pre|a|tg-emoji)\s*>", re.I)
 
 
 def pe_set_map(emoji_map: dict, pack: str = "") -> None:
-    """Install the {emoji → custom_emoji_id} table and compile the matcher (longest emoji first)."""
+    """Install the {emoji -> custom_emoji_id} table and compile the matcher (longest emoji first)."""
     clean = {str(k).replace("\ufe0f", ""): str(v) for k, v in (emoji_map or {}).items()
-             if k and str(v).isdigit() and not any(c in str(k) for c in ".$#[]/")}
+             if k and str(v).isdigit()}
     _PE["map"], _PE["pack"] = clean, pack or ""
     _PE["rev"] = {v: k for k, v in clean.items()}
     keys = sorted(clean, key=len, reverse=True)
-    _PE["rx"] = re.compile("(?:" + "|".join(re.escape(k) for k in keys) + ")\ufe0f?") if keys else None
+    def _pat(k):                                                        # a hidden variation selector may sit between any two characters
+        return "\ufe0f?".join(re.escape(c) for c in k) + "\ufe0f?"
+    _PE["rx"] = (re.compile("(?<!\u200d)(?:" + "|".join(_pat(k) for k in keys) + ")(?!\u200d)")
+                 if keys else None)
 
 
 def pe_text(text: str) -> str:
@@ -5110,6 +5151,7 @@ def _style_for(cbd: str | None) -> str | None:
 
 def Btn(text: str, **kw):
     """InlineKeyboardButton + (when switched on) a premium-emoji icon and a colour. Plain button otherwise."""
+    text = noskin(text)
     extra = dict(kw.pop("api_kwargs", None) or {})
     icon_id = None
     if _PE["on"] and "icon_custom_emoji_id" not in extra:
@@ -5178,20 +5220,19 @@ def _strip_markup(rm):
 def _make_wrapper(orig, text_arg: str, text_pos):
     @functools.wraps(orig)
     async def wrapper(self, *args, **kwargs):
-        if _RAW["v"] or not (_PE["on"] or _STY["on"]):
+        if _RAW["v"]:
             return await orig(self, *args, **kwargs)
         a, k, changed = list(args), dict(kwargs), False
         try:
-            if (_PE["on"] and k.get("parse_mode") in (None, "HTML", ParseMode.HTML)
-                    and not k.get("entities") and not k.get("caption_entities")):
+            if _is_html_mode(k.get("parse_mode")) and not k.get("entities") and not k.get("caption_entities"):
                 if isinstance(k.get(text_arg), str):
-                    new = pe_text(k[text_arg])
+                    new = pe_text(noskin(k[text_arg]))
                     changed, k[text_arg] = changed or new != k[text_arg], new
                 elif text_pos is not None and len(a) > text_pos and isinstance(a[text_pos], str):
-                    new = pe_text(a[text_pos])
+                    new = pe_text(noskin(a[text_pos]))
                     changed, a[text_pos] = changed or new != a[text_pos], new
             changed = changed or _markup_has_extras(k.get("reply_markup"))
-        except Exception as e:                                          # noqa: BLE001 — a bug here must never block a message
+        except Exception as e:                                          # noqa: BLE001
             log.info("premium-emoji transform skipped: %s", e)
             a, k, changed = list(args), dict(kwargs), False
         if not changed:
@@ -5199,14 +5240,14 @@ def _make_wrapper(orig, text_arg: str, text_pos):
         try:
             return await orig(self, *a, **k)
         except BadRequest as e:
-            if "not modified" in str(e).lower():
-                raise
-            plain = dict(kwargs)
-            if "reply_markup" in plain:
-                plain["reply_markup"] = _strip_markup(plain["reply_markup"])
-            result = await orig(self, *args, **plain)                   # still failing → the real error propagates
-            await _auto_disable(self, e)
-            return result
+            msg = str(e).lower()
+            if not any(w in msg for w in ("emoji", "entit", "icon", "style", "parse")):
+                raise                                                   # other errors (e.g. "not modified") stay as they are
+            log.warning("premium emoji refused for ONE message: %s", e)
+            plain_kw = dict(kwargs)
+            if "reply_markup" in plain_kw:
+                plain_kw["reply_markup"] = _strip_markup(plain_kw["reply_markup"])
+            return await orig(self, *args, **plain_kw)                  # only THIS message goes plain; nothing is switched off
     wrapper._jt = True
     return wrapper
 
@@ -5256,17 +5297,20 @@ def _install_hooks() -> bool:
 
 
 def pe_apply_cfg(d: dict) -> None:
-    """Called after every config load: map, switches, hooks."""
+    """Called after every config load: map, switches, hooks. Premium emoji are ALWAYS on once a pack is saved."""
     pe = d.get("pemoji")
-    if isinstance(pe, dict) and isinstance(pe.get("map"), dict):
-        if pe["map"] != _PE["map"] and {k.replace("\ufe0f", ""): v for k, v in pe["map"].items()} != _PE["map"]:
-            pe_set_map(pe["map"], str(pe.get("pack") or ""))
-    elif _PE["map"] and not pe:
+    table = _pe_load(pe)
+    if table:
+        if table != _PE["map"]:
+            pe_set_map(table, str(pe.get("pack") or ""))
+    elif not pe and _PE["map"]:
         pe_set_map({}, "")
-    want_pe, want_sty = bool(CFG.get("pe_on")) and bool(_PE["map"]), bool(CFG.get("btn_style"))
-    if (want_pe or want_sty) and not _install_hooks():
+    want_pe = bool(_PE["map"])
+    want_sty = bool(CFG.get("btn_style"))
+    if not _install_hooks():
         want_pe = want_sty = False
     _PE["on"], _STY["on"] = want_pe, want_sty
+    CFG["pe_on"] = want_pe
 
 
 async def pe_test(ctx, chat_id: int, kind: str) -> tuple:
@@ -5302,7 +5346,7 @@ async def pe_import_pack(ctx, raw: str) -> tuple:
     if not names:
         return False, "pe_why_link", {}
     saved = await db_get("sys/pemoji", {}) or {}
-    table: dict = dict(saved.get("map") or {}) if isinstance(saved, dict) else {}
+    table: dict = _pe_load(saved)
     if not table and _PE["map"]:
         table = dict(_PE["map"])
     before, done, failed = len(table), [], []
@@ -5322,7 +5366,7 @@ async def pe_import_pack(ctx, raw: str) -> tuple:
         got = 0
         for s in st.stickers:
             key, cid = (getattr(s, "emoji", "") or "").replace("\ufe0f", ""), getattr(s, "custom_emoji_id", None)
-            if key and cid and key not in table and not any(c in key for c in ".$#[]/"):
+            if key and cid and key not in table:
                 table[key] = str(cid)
                 got += 1
         done.append(name)
@@ -5332,14 +5376,15 @@ async def pe_import_pack(ctx, raw: str) -> tuple:
     label = ", ".join(done) if len(done) <= 3 else f"{len(done)} packs"
     if failed:
         label += f" (failed: {', '.join(failed)})"
-    if not await db_put("sys/pemoji", {"pack": label, "map": table}):
-        if not await db_put("sys/pemoji", {"pack": label, "map": table}):   # one retry
+    payload = {"pack": label, "pairs": _pe_dump(table)}
+    if not await db_put("sys/pemoji", payload):
+        if not await db_put("sys/pemoji", payload):                     # one retry
             log.warning("pe import: save failed for %s (%d emoji)", label, len(table))
             return False, "pe_why_save", {}
     back = await db_get("sys/pemoji", {}) or {}
-    saved_map = back.get("map") if isinstance(back, dict) else None
-    if not isinstance(saved_map, dict) or len(saved_map) < len(table):
-        log.warning("pe import: read-back mismatch (%s vs %d)", len(saved_map or {}), len(table))
+    saved_map = _pe_load(back)
+    if len(saved_map) < len(table):
+        log.warning("pe import: read-back mismatch (%s vs %d)", len(saved_map), len(table))
         return False, "pe_why_save", {}
     pe_set_map(saved_map, str(back.get("pack") or label))
     pe_apply_cfg({"pemoji": back})          # switch rendering on right away
@@ -6550,7 +6595,7 @@ async def handle_audio_edit(update: Update, ctx, field: str, text: str, lang: st
     data = tag_mp3(data, title, perf)
     is_m4a = data[4:8] == b"ftyp"
     fn = f"{safe_name(title, 'audio')}.{'m4a' if is_m4a else 'mp3'}"
-    caption = f"🎵 <a href=\"https://t.me/{BOT_USERNAME}\">@{esc(BOT_USERNAME)}</a>"
+    caption = pe_text(f"🎵 <a href=\"https://t.me/{BOT_USERNAME}\">@{esc(BOT_USERNAME)}</a>")
     try:
         await ctx.bot.edit_message_media(
             chat_id=chat_id, message_id=mid,
