@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v26.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v27.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -13,6 +13,14 @@ What changed in v16 (stage 1)
   • New buttons under every video: 🎞 GIF · 🧩 Sticker · 💬 Comments (top 50 + .txt file).
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
+
+What changed in v27
+  • Premium emoji no longer disappear when a message is EDITED (going into a
+    section and back, the profile page, …). PTB's Message.edit_caption /
+    edit_text pass parse_mode=None explicitly, and the premium-emoji wrapper
+    only transformed when parse_mode was exactly "HTML" — so fresh sends got
+    premium emoji and every edit silently lost them. The wrapper now treats
+    parse_mode=None as the bot's HTML default, as it should.
 
 What changed in v26
   • The main menu (welcome) picture is now the USER'S OWN Telegram profile
@@ -5174,7 +5182,8 @@ def _make_wrapper(orig, text_arg: str, text_pos):
             return await orig(self, *args, **kwargs)
         a, k, changed = list(args), dict(kwargs), False
         try:
-            if _PE["on"] and k.get("parse_mode", "HTML") == "HTML" and "entities" not in k:
+            if (_PE["on"] and k.get("parse_mode") in (None, "HTML", ParseMode.HTML)
+                    and not k.get("entities") and not k.get("caption_entities")):
                 if isinstance(k.get(text_arg), str):
                     new = pe_text(k[text_arg])
                     changed, k[text_arg] = changed or new != k[text_arg], new
@@ -6803,7 +6812,7 @@ code{direction:ltr;unicode-bidi:embed;background:#0d1322;border:1px solid var(--
 .foot a{color:var(--acc);text-decoration:none}
 </style></head><body><div class="wrap">
 <div class="hero"><div class="logo">🎬</div><h1>JackTik Bot</h1>
-<div class="sub">TikTok Downloader · Telegram · v26</div>
+<div class="sub">TikTok Downloader · Telegram · v27</div>
 <div class="badge __BADGE__"><span class="dot"></span>__BADGE_TEXT__</div></div>
 __BODY__
 <div class="foot">Made with ♥ by <a href="https://t.me/__DEV__">__DEV_TXT__</a> · <a href="__CH__">Channel</a></div>
