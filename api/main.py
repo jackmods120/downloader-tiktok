@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v27.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v28.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -13,6 +13,15 @@ What changed in v16 (stage 1)
   • New buttons under every video: 🎞 GIF · 🧩 Sticker · 💬 Comments (top 50 + .txt file).
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
+
+What changed in v28
+  • New section: 💎 Premium emoji maker. Send a text and style it like the
+    reference bot — fonts separated by language (Kurdish / Arabic / English /
+    Persian / Turkish / Russian, the owner's kurdish.ttf and english.ttf
+    first), 20 colours, 19 template shapes and 20 animations, with a live
+    animated preview. One tap slices the banner into 100x100 tiles and creates
+    a real Telegram custom-emoji pack (animated WEBM or static WEBP), then
+    verifies the stored pack and sends its addemoji link. Nothing else changed.
 
 What changed in v27
   • Premium emoji no longer disappear when a message is EDITED (going into a
@@ -88,8 +97,10 @@ import hashlib
 import hmac
 import html
 import importlib.util
+import inspect
 import io
 import json
+import math
 import logging
 import os
 import re
@@ -251,6 +262,7 @@ L["ku"] = {
         "🕵️ ستۆری — دوگمەی <b>ستۆری نهێنی</b> دابگرە و یوزەرنەیمێک بنێرە\n"
         "🎞 GIF · 🧩 ستیکەر · 💬 کۆمێنت — دوگمەکانی ژێر ڤیدیۆکە\n"
         "🖼 ستیکەر — وێنە یان ڤیدیۆ بنێرە (ستیکەری جوڵاو)، یان پاکێجی خۆت دروست بکە\n"
+        "💎 ئیمۆجی پرێمیوم — دەق بنێرە و بیکە بە ئیمۆجی پرێمیومی جوڵاو بە فۆنت و ڕەنگ و قالب و جوڵەی دڵخوازی خۆت\n"
         "📜 مێژوو · ⭐ دڵخواز — ڤیدیۆکانت بە یەک پەنجە دووبارە بنێرە\n"
         "🎁 بانگهێشت — هاوڕێ بهێنە و VIP وەربگرە\n"
         "⚙️ کوالێتی — لە ڕێکخستن HD / ئاسایی / تەنیا دەنگ هەڵبژێرە</blockquote>\n"
@@ -298,6 +310,8 @@ L["ku"] = {
     "cmt_none": "💬 ئەم ڤیدیۆیە کۆمێنتی نییە یان نەتوانرا بهێنرێت.",
     "cmt_fail": "❌ نەتوانرا کۆمێنتەکان بهێنرێت.",
     "b_mkstk": "🖼 دروستکردنی ستیکەر",
+    "b_emj": "💎 دروستکردنی ئیمۆجی پرێمیوم",
+    "emj_ask": "💎 <b>دروستکردنی ئیمۆجی پرێمیوم</b>\n\nدەقەکەت بنێرە، دەیکەم بە ئیمۆجی پرێمیومی جوڵاو 😍🔥\nنموونە: <code>سڵاو</code> یان <code>Yusuf</code>\n\n🔤 فۆنتی کوردی، عەرەبی، ئینگلیزی، فارسی، تورکی و ڕووسی — هەر زمانێک جیایە\n🎨 ڕەنگ، قالب و جوڵەی زۆر و جوان هەیە ✨",
     "ask_stk_prompt": "🖼 <b>دروستکردنی ستیکەر</b>\n\nوێنەیەک لە گەلەری مۆبایلەکەتەوە بنێرە، منیش دەیکەم بە ستیکەر 🧩\n\n💡 بۆ کوالێتی باشتر، وێنەکە وەک <b>فایل</b> بنێرە.",
     "st_mkstk": "🖼 <b>ستیکەرەکە ئامادە دەکرێت…</b>",
     "mkstk_fail": "❌ نەتوانرا ئەم وێنەیە بکرێت بە ستیکەر. وێنەیەکی تر تاقی بکەرەوە.",
@@ -678,6 +692,8 @@ L["en"] = {
     "cmt_none": "💬 This video has no comments, or they could not be loaded.",
     "cmt_fail": "❌ Could not fetch the comments.",
     "b_mkstk": "🖼 Make a sticker",
+    "b_emj": "💎 Premium emoji maker",
+    "emj_ask": "💎 <b>Premium emoji maker</b>\n\nSend your text and I will turn it into animated premium emoji 😍🔥\nExample: <code>Hello</code> or <code>Yusuf</code>\n\n🔤 Kurdish, Arabic, English, Persian, Turkish and Russian fonts — each language separate\n🎨 Many colours, templates and animations ✨",
     "ask_stk_prompt": "🖼 <b>Make a sticker</b>\n\nSend a photo from your gallery and I'll turn it into a sticker 🧩\n\n💡 For better quality, send the photo as a <b>file</b>.",
     "st_mkstk": "🖼 <b>Making your sticker…</b>",
     "mkstk_fail": "❌ Could not turn this image into a sticker. Try another one.",
@@ -1054,6 +1070,8 @@ L["ar"] = {
     "cmt_none": "💬 لا توجد تعليقات لهذا الفيديو أو تعذّر جلبها.",
     "cmt_fail": "❌ تعذّر جلب التعليقات.",
     "b_mkstk": "🖼 إنشاء ملصق",
+    "b_emj": "💎 صانع الإيموجي المميز",
+    "emj_ask": "💎 <b>صانع الإيموجي المميز</b>\n\nأرسل نصك وسأحوّله إلى إيموجي مميز متحرك 😍🔥\nمثال: <code>سلام</code> أو <code>Yusuf</code>\n\n🔤 خطوط كردية وعربية وإنجليزية وفارسية وتركية وروسية — كل لغة منفصلة\n🎨 ألوان وقوالب وحركات كثيرة وجميلة ✨",
     "ask_stk_prompt": "🖼 <b>إنشاء ملصق</b>\n\nأرسل صورة من معرض هاتفك وسأحوّلها إلى ملصق 🧩\n\n💡 لجودة أفضل، أرسل الصورة كـ<b>ملف</b>.",
     "st_mkstk": "🖼 <b>جارٍ تجهيز الملصق…</b>",
     "mkstk_fail": "❌ تعذّر تحويل هذه الصورة إلى ملصق. جرّب صورة أخرى.",
@@ -3214,6 +3232,7 @@ def menu_view(uid: int, lang: str, name: str) -> tuple[str, Kb]:
          Btn(tx(lang, "b_disc"), callback_data="ask_disc")],
         [Btn(tx(lang, "b_mkstk"), callback_data="ask_sticker"),
          Btn(tx(lang, "b_ref"), callback_data="show_ref")],
+        [Btn(tx(lang, "b_emj"), callback_data="ask_emj")],
         [Btn(tx(lang, "b_hist"), callback_data="my_hist_0"),
          Btn(tx(lang, "b_favs"), callback_data="my_fav_0")],
         [Btn(tx(lang, "b_fwlist"), callback_data="fw_list"),
@@ -3510,6 +3529,9 @@ async def route(cb: CB, data: str):
         await cb.answer()
         text, kb = await stk_menu_view(uid, lang)
         return await cb.edit(text, kb)
+
+    if data == "ask_emj" or data.startswith("emj_"):       # 💎 premium emoji maker
+        return await route_emj(cb, data)
 
     if data == "stk_new":
         await cb.answer()
@@ -6014,6 +6036,1193 @@ async def route_owner(cb: CB, data: str):
         await cb.ctx.bot.send_document(cb.uid, InputFile(raw, filename=name), **_UP)
 
 
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 9f · PREMIUM (CUSTOM) EMOJI MAKER — text → animated emoji pack
+#     The user sends a text, styles it (font per language · colour · template
+#     shape · animation), sees a live animated preview, then one tap creates a
+#     real Telegram custom-emoji pack: the wide banner is sliced into 100×100
+#     tiles (WEBM/VP9 when animated, WEBP when static) and uploaded with
+#     createNewStickerSet(sticker_type="custom_emoji").  Fonts are open fonts
+#     fetched on demand from Google Fonts and cached; the owner's uploaded
+#     kurdish.ttf / english.ttf are offered first in their language lists.
+# ══════════════════════════════════════════════════════════════════════════════
+EMJ_MAX_TEXT = 40
+EMJ_MAX_TILES = 12
+EMJ_FRAMES = 24                       # 2 seconds at 12 fps, seamless loop
+EMJ_MEM: dict = {}                    # in-memory state fallback when Firebase is off
+_EMJ_FONT_CACHE: dict = {}
+
+# (id, label, Google Fonts family | "@kurdish" | "@english" | "@builtin")
+def _emj_fonts(*rows):
+    return list(rows)
+
+EMJ_FONTS = {
+    "ku": _emj_fonts(
+        ("ku_jack", "Jack · kurdish.ttf", "@kurdish"),
+        ("ku_naskh", "Noto Naskh", "Noto Naskh Arabic"),
+        ("ku_kufi", "Noto Kufi", "Noto Kufi Arabic"),
+        ("ku_vazir", "Vazirmatn", "Vazirmatn"),
+        ("ku_amiri", "Amiri", "Amiri"),
+        ("ku_scheh", "Scheherazade", "Scheherazade New"),
+        ("ku_lateef", "Lateef", "Lateef"),
+        ("ku_harmattan", "Harmattan", "Harmattan"),
+        ("ku_markazi", "Markazi", "Markazi Text"),
+        ("ku_mada", "Mada", "Mada"),
+        ("ku_messiri", "El Messiri", "El Messiri"),
+        ("ku_cairo", "Cairo", "Cairo"),
+        ("ku_tajawal", "Tajawal", "Tajawal"),
+        ("ku_almarai", "Almarai", "Almarai"),
+        ("ku_readex", "Readex Pro", "Readex Pro"),
+        ("ku_plex", "IBM Plex Arabic", "IBM Plex Sans Arabic"),
+        ("ku_changa", "Changa", "Changa"),
+        ("ku_lemonada", "Lemonada", "Lemonada"),
+        ("ku_marhey", "Marhey", "Marhey"),
+        ("ku_reem", "Reem Kufi", "Reem Kufi"),
+    ),
+    "ar": _emj_fonts(
+        ("ar_cairo", "Cairo", "Cairo"),
+        ("ar_tajawal", "Tajawal", "Tajawal"),
+        ("ar_almarai", "Almarai", "Almarai"),
+        ("ar_amiri", "Amiri", "Amiri"),
+        ("ar_aref", "Aref Ruqaa", "Aref Ruqaa"),
+        ("ar_rakkas", "Rakkas", "Rakkas"),
+        ("ar_gulzar", "Gulzar", "Gulzar"),
+        ("ar_naskh", "Noto Naskh", "Noto Naskh Arabic"),
+        ("ar_kufi", "Noto Kufi", "Noto Kufi Arabic"),
+        ("ar_changa", "Changa", "Changa"),
+        ("ar_messiri", "El Messiri", "El Messiri"),
+        ("ar_marhey", "Marhey", "Marhey"),
+        ("ar_lemonada", "Lemonada", "Lemonada"),
+        ("ar_readex", "Readex Pro", "Readex Pro"),
+        ("ar_plex", "IBM Plex Arabic", "IBM Plex Sans Arabic"),
+        ("ar_lateef", "Lateef", "Lateef"),
+        ("ar_harmattan", "Harmattan", "Harmattan"),
+        ("ar_scheh", "Scheherazade", "Scheherazade New"),
+        ("ar_markazi", "Markazi", "Markazi Text"),
+        ("ar_mada", "Mada", "Mada"),
+        ("ar_reem", "Reem Kufi", "Reem Kufi"),
+        ("ar_rubik", "Rubik", "Rubik"),
+    ),
+    "en": _emj_fonts(
+        ("en_jack", "Jack · english.ttf", "@english"),
+        ("en_raleway", "Raleway", "Raleway"),
+        ("en_raleway_i", "Raleway Italic", "Raleway:ital@1"),
+        ("en_montserrat", "Montserrat", "Montserrat"),
+        ("en_poppins", "Poppins", "Poppins"),
+        ("en_roboto", "Roboto", "Roboto"),
+        ("en_oswald", "Oswald", "Oswald"),
+        ("en_bebas", "Bebas Neue", "Bebas Neue"),
+        ("en_anton", "Anton", "Anton"),
+        ("en_archivo", "Archivo Black", "Archivo Black"),
+        ("en_alfa", "Alfa Slab One", "Alfa Slab One"),
+        ("en_bungee", "Bungee", "Bungee"),
+        ("en_luckiest", "Luckiest Guy", "Luckiest Guy"),
+        ("en_pacifico", "Pacifico", "Pacifico"),
+        ("en_lobster", "Lobster", "Lobster"),
+        ("en_dancing", "Dancing Script", "Dancing Script"),
+        ("en_caveat", "Caveat", "Caveat"),
+        ("en_playfair", "Playfair Display", "Playfair Display"),
+        ("en_merri", "Merriweather", "Merriweather"),
+        ("en_nunito", "Nunito", "Nunito"),
+        ("en_quicksand", "Quicksand", "Quicksand"),
+        ("en_rubik", "Rubik", "Rubik"),
+        ("en_comfortaa", "Comfortaa", "Comfortaa"),
+        ("en_fredoka", "Fredoka", "Fredoka"),
+        ("en_baloo", "Baloo 2", "Baloo 2"),
+        ("en_chewy", "Chewy", "Chewy"),
+        ("en_marker", "Permanent Marker", "Permanent Marker"),
+        ("en_shadows", "Shadows Into Light", "Shadows Into Light"),
+    ),
+    "fa": _emj_fonts(
+        ("fa_vazir", "Vazirmatn", "Vazirmatn"),
+        ("fa_naskh", "Noto Naskh", "Noto Naskh Arabic"),
+        ("fa_gulzar", "Gulzar", "Gulzar"),
+        ("fa_lateef", "Lateef", "Lateef"),
+        ("fa_markazi", "Markazi", "Markazi Text"),
+        ("fa_amiri", "Amiri", "Amiri"),
+        ("fa_scheh", "Scheherazade", "Scheherazade New"),
+        ("fa_mada", "Mada", "Mada"),
+        ("fa_messiri", "El Messiri", "El Messiri"),
+        ("fa_harmattan", "Harmattan", "Harmattan"),
+        ("fa_kufi", "Noto Kufi", "Noto Kufi Arabic"),
+        ("fa_readex", "Readex Pro", "Readex Pro"),
+    ),
+    "tr": _emj_fonts(
+        ("tr_montserrat", "Montserrat", "Montserrat"),
+        ("tr_poppins", "Poppins", "Poppins"),
+        ("tr_roboto", "Roboto", "Roboto"),
+        ("tr_rubik", "Rubik", "Rubik"),
+        ("tr_nunito", "Nunito", "Nunito"),
+        ("tr_quicksand", "Quicksand", "Quicksand"),
+        ("tr_comfortaa", "Comfortaa", "Comfortaa"),
+        ("tr_fredoka", "Fredoka", "Fredoka"),
+        ("tr_oswald", "Oswald", "Oswald"),
+        ("tr_raleway", "Raleway", "Raleway"),
+        ("tr_playfair", "Playfair Display", "Playfair Display"),
+        ("tr_caveat", "Caveat", "Caveat"),
+        ("tr_baloo", "Baloo 2", "Baloo 2"),
+        ("tr_bebas", "Bebas Neue", "Bebas Neue"),
+    ),
+    "ru": _emj_fonts(
+        ("ru_roboto", "Roboto", "Roboto"),
+        ("ru_montserrat", "Montserrat", "Montserrat"),
+        ("ru_rubik", "Rubik", "Rubik"),
+        ("ru_oswald", "Oswald", "Oswald"),
+        ("ru_playfair", "Playfair Display", "Playfair Display"),
+        ("ru_caveat", "Caveat", "Caveat"),
+        ("ru_comfortaa", "Comfortaa", "Comfortaa"),
+        ("ru_nunito", "Nunito", "Nunito"),
+        ("ru_raleway", "Raleway", "Raleway"),
+        ("ru_merri", "Merriweather", "Merriweather"),
+        ("ru_lobster", "Lobster", "Lobster"),
+        ("ru_pacifico", "Pacifico", "Pacifico"),
+        ("ru_badscript", "Bad Script", "Bad Script"),
+        ("ru_neucha", "Neucha", "Neucha"),
+        ("ru_marck", "Marck Script", "Marck Script"),
+        ("ru_balsamiq", "Balsamiq Sans", "Balsamiq Sans"),
+    ),
+}
+EMJ_CATS = ("ku", "ar", "en", "fa", "tr", "ru")
+
+# id → (dot, gradient start, gradient end, text on fill, accent for unfilled shapes)
+EMJ_COLORS = [
+    ("pink",    "🩷", (255, 45, 146),  (255, 105, 180), (255, 255, 255), (214, 0, 110)),
+    ("red",     "🔴", (255, 59, 48),   (190, 0, 20),    (255, 255, 255), (200, 20, 30)),
+    ("purple",  "🟣", (150, 60, 255),  (90, 0, 190),    (255, 255, 255), (120, 40, 220)),
+    ("blue",    "🔵", (10, 132, 255),  (0, 70, 200),    (255, 255, 255), (0, 90, 220)),
+    ("cyan",    "🩵", (0, 210, 235),   (0, 140, 210),   (255, 255, 255), (0, 150, 190)),
+    ("green",   "🟢", (52, 220, 110),  (0, 160, 70),    (255, 255, 255), (0, 150, 70)),
+    ("gold",    "🟡", (255, 214, 0),   (240, 150, 0),   (70, 45, 0),     (190, 130, 0)),
+    ("orange",  "🟠", (255, 149, 0),   (235, 80, 0),    (255, 255, 255), (220, 100, 0)),
+    ("brown",   "🤎", (170, 110, 70),  (110, 65, 35),   (255, 244, 230), (130, 80, 45)),
+    ("black",   "⚫", (55, 55, 65),    (10, 10, 15),    (255, 255, 255), (25, 25, 30)),
+    ("white",   "⚪", (255, 255, 255), (225, 230, 240), (30, 30, 40),    (90, 100, 120)),
+    ("rainbow", "🌈", (255, 0, 90),    (0, 180, 255),   (255, 255, 255), (200, 0, 160)),
+    ("sunset",  "🌇", (255, 140, 0),   (200, 0, 120),   (255, 255, 255), (220, 60, 80)),
+    ("ocean",   "🌊", (0, 200, 200),   (0, 60, 180),    (255, 255, 255), (0, 110, 190)),
+    ("mint",    "🍃", (140, 255, 200), (40, 200, 150),  (0, 70, 50),     (0, 170, 120)),
+    ("lavender", "💜", (200, 170, 255), (140, 100, 240), (255, 255, 255), (140, 100, 230)),
+    ("rose",    "🌹", (255, 170, 170), (230, 90, 120),  (255, 255, 255), (215, 80, 110)),
+    ("neon",    "⚡", (120, 255, 0),   (0, 220, 120),   (10, 60, 0),     (60, 200, 0)),
+    ("royal",   "👑", (40, 40, 140),   (110, 0, 160),   (255, 220, 120), (70, 40, 170)),
+    ("fire",    "🔥", (255, 200, 0),   (230, 40, 0),    (255, 255, 255), (230, 80, 0)),
+]
+EMJ_SHAPES = ("ticket", "pill", "round", "square", "oval", "ribbon", "diamond",
+              "hex", "slant", "wave", "cloud", "burst", "arch", "shield",
+              "tag", "badge", "outline", "frame", "plain")
+EMJ_ANIMS = ("shine", "pulse", "bounce", "float", "wave", "swing", "shake",
+             "jelly", "heartbeat", "slide", "flip", "glow", "rainbow",
+             "sparkle", "confetti", "hearts", "stars", "reveal", "fade", "none")
+
+EMJ_T = {
+    "ku": {
+        "cat_ku": "🔤 فۆنتی کوردی", "cat_ar": "🔤 فۆنتی عەرەبی", "cat_en": "🔤 فۆنتی ئینگلیزی",
+        "cat_fa": "🔤 فۆنتی فارسی", "cat_tr": "🔤 فۆنتی تورکی", "cat_ru": "🔤 فۆنتی ڕووسی",
+        "title": "💎 <b>دروستکردنی ئیمۆجی پرێمیوم</b>",
+        "caption": ("💎 <b>ئیمۆجی پرێمیومەکەت</b>\n"
+                    "✍️ دەق: <b>{text}</b> · 🧩 {tiles} ئیمۆجی\n"
+                    "🔤 فۆنت: <b>{font}</b>\n"
+                    "🎨 ڕەنگ: <b>{color}</b> · 🖼 قالب: <b>{shape}</b> · ✨ جوڵە: <b>{anim}</b>\n\n"
+                    "👇 فۆنتی هەر زمانێک جیایە: دوگمەی زمانەکە دابگرە، تەنیا فۆنتەکانی ئەو زمانە دەبینیت.\n"
+                    "دوای هەڵبژاردنی هەموو شتێک، دوگمەی سەوزەکە دابگرە بۆ دروستکردنی پاکێجەکە ✅"),
+        "create": "✅ دروستکردنی پاکێجی ئیمۆجی پرێمیوم",
+        "new_text": "✍️ دەقی نوێ",
+        "tiles": "🧩 {n} ئیمۆجی",
+        "back_preview": "↩️ گەڕانەوە بۆ پێشبینین",
+        "fonts_title": "🔤 <b>{cat}</b> · {n} فۆنت\nیەکێکیان هەڵبژێرە 👇",
+        "colors_title": "🎨 <b>ڕەنگەکان</b> · {n} ڕەنگ\nیەکێکیان هەڵبژێرە 👇",
+        "shapes_title": "🖼 <b>قالبەکان</b> · {n} قالب\nیەکێکیان هەڵبژێرە 👇",
+        "anims_title": "✨ <b>جوڵە و ئەنیمەیشنەکان</b> · {n} جوڵە\nیەکێکیان هەڵبژێرە 👇",
+        "prev_page": "◀ پێشتر", "next_page": "دواتر ▶",
+        "expired": "⏰ ئەم پێشبینینە کۆن بووە. دەقەکە دووبارە بنێرە.",
+        "bad_text": "⚠️ دەقێکی کورت بنێرە (١ تا {n} پیت)، بێ لینک و بێ فەرمان.",
+        "no_pillow": "⚠️ لەم سێرڤەرەدا Pillow نییە. Pillow زیاد بکە بۆ requirements.txt",
+        "no_rtl": "⚠️ نووسینی کوردی/عەرەبی لەم سێرڤەرەدا ڕێک ناخرێت. libfribidi.so.0 دابنێ یان arabic-reshaper و python-bidi زیاد بکە.",
+        "font_fail": "⚠️ ئەم فۆنتە ئێستا بەردەست نییە، یەکێکی تر هەڵبژێرە.",
+        "font_missing": "⚠️ ئەم فۆنتە هەندێک پیتی دەقەکەتی نییە، فۆنتێکی تر هەڵبژێرە.",
+        "creating": "⏳ <b>پاکێجی ئیمۆجی پرێمیومەکەت دروست دەکرێت…</b>\n🧩 {tiles} ئیمۆجی ئامادە دەکرێت، کەمێک چاوەڕێ بکە ✨",
+        "no_ffmpeg": "⚠️ بۆ ئیمۆجی جوڵاو imageio-ffmpeg پێویستە. زیادی بکە بۆ requirements.txt، یان جوڵەی «بێ جوڵە» هەڵبژێرە.",
+        "created": ("🎉 <b>پاکێجی ئیمۆجی پرێمیومەکەت دروست کرا!</b> 💎\n\n"
+                    "✍️ دەق: <b>{text}</b>\n🧩 ژمارەی ئیمۆجی: <b>{n}</b>\n"
+                    "🔗 لینکی پاکێجەکە:\n{link}\n\n"
+                    "لینکەکە بکەرەوە و <b>Add Emoji</b> دابگرە، ئینجا لە هەموو چاتێکدا بەکاری بهێنە 😍🔥"),
+        "open_pack": "💎 کردنەوەی پاکێجەکە",
+        "create_fail": "❌ نەتوانرا پاکێجەکە دروست بکرێت.\n<code>{err}</code>\nدووبارە هەوڵبدەرەوە.",
+        "busy": "⏳ کەمێک چاوەڕێ بکە، ئیشێکی تر لە ئارادایە.",
+        "color_names": {"pink": "پەمەیی", "red": "سوور", "purple": "مۆر", "blue": "شین",
+                        "cyan": "ئاسمانی", "green": "سەوز", "gold": "زێڕین", "orange": "پرتەقاڵی",
+                        "brown": "قاوەیی", "black": "ڕەش", "white": "سپی", "rainbow": "پەلکەزێڕینە",
+                        "sunset": "خۆرئاوابوون", "ocean": "دەریا", "mint": "نەعنا", "lavender": "لاڤەندەر",
+                        "rose": "گوڵ", "neon": "نیۆن", "royal": "شاهانە", "fire": "ئاگر"},
+        "shape_names": {"ticket": "🎟 بلیت", "pill": "💊 کەپسول", "round": "▭ قوژبن خڕ",
+                        "square": "⬛ چوارگۆشە", "oval": "🥚 هێلکەیی", "ribbon": "🎀 ڕیبۆن",
+                        "diamond": "💎 ئەڵماس", "hex": "⬡ شەشگۆشە", "slant": "◢ لار",
+                        "wave": "〰️ شەپۆل", "cloud": "☁️ هەور", "burst": "💥 تەقینەوە",
+                        "arch": "🌈 کەوان", "shield": "🛡 قەڵغان", "tag": "🏷 تاگ",
+                        "badge": "🏅 مەدالیا", "outline": "🔲 تەنیا چوارچێوە",
+                        "frame": "🖼 دوو چوارچێوە", "plain": "✍️ تەنیا دەق"},
+        "anim_names": {"shine": "✨ بریقەدان", "pulse": "💓 لێدان", "bounce": "🏀 بازدان",
+                       "float": "🎈 هەڵفڕین", "wave": "🌊 شەپۆل", "swing": "🎠 هەڵواسین",
+                       "shake": "📳 لەرزین", "jelly": "🍮 جێڵی", "heartbeat": "❤️ دڵ لێدان",
+                       "slide": "↔️ خزان", "flip": "🔄 هەڵگەڕانەوە", "glow": "🌟 ڕووناکی",
+                       "rainbow": "🌈 ڕەنگ گۆڕین", "sparkle": "✨ بریسکە", "confetti": "🎉 کۆنفێتی",
+                       "hearts": "💕 دڵەکان", "stars": "⭐ ئەستێرەکان", "reveal": "👀 دەکەوێتەڕوو",
+                       "fade": "🌫 کاڵبوونەوە", "none": "⏸ بێ جوڵە"},
+    },
+    "en": {
+        "cat_ku": "🔤 Kurdish fonts", "cat_ar": "🔤 Arabic fonts", "cat_en": "🔤 English fonts",
+        "cat_fa": "🔤 Persian fonts", "cat_tr": "🔤 Turkish fonts", "cat_ru": "🔤 Russian fonts",
+        "title": "💎 <b>Premium emoji maker</b>",
+        "caption": ("💎 <b>Your premium emoji</b>\n"
+                    "✍️ Text: <b>{text}</b> · 🧩 {tiles} emoji\n"
+                    "🔤 Font: <b>{font}</b>\n"
+                    "🎨 Colour: <b>{color}</b> · 🖼 Template: <b>{shape}</b> · ✨ Animation: <b>{anim}</b>\n\n"
+                    "👇 Fonts are separated by language: tap a language to see only its fonts.\n"
+                    "When everything looks right, tap the green button to create the pack ✅"),
+        "create": "✅ Create premium emoji pack",
+        "new_text": "✍️ New text",
+        "tiles": "🧩 {n} emoji",
+        "back_preview": "↩️ Back to preview",
+        "fonts_title": "🔤 <b>{cat}</b> · {n} fonts\nPick one 👇",
+        "colors_title": "🎨 <b>Colours</b> · {n} colours\nPick one 👇",
+        "shapes_title": "🖼 <b>Templates</b> · {n} templates\nPick one 👇",
+        "anims_title": "✨ <b>Animations</b> · {n} animations\nPick one 👇",
+        "prev_page": "◀ Previous", "next_page": "Next ▶",
+        "expired": "⏰ This preview expired. Send the text again.",
+        "bad_text": "⚠️ Send a short text (1–{n} characters), no links or commands.",
+        "no_pillow": "⚠️ Pillow is missing on this server. Add Pillow to requirements.txt",
+        "no_rtl": "⚠️ Kurdish/Arabic shaping is unavailable here. Upload libfribidi.so.0 or add arabic-reshaper and python-bidi.",
+        "font_fail": "⚠️ This font is unavailable right now, pick another one.",
+        "font_missing": "⚠️ This font lacks some letters of your text, pick another font.",
+        "creating": "⏳ <b>Creating your premium emoji pack…</b>\n🧩 Preparing {tiles} emoji, please wait ✨",
+        "no_ffmpeg": "⚠️ Animated emoji need imageio-ffmpeg. Add it to requirements.txt, or choose the “No animation” option.",
+        "created": ("🎉 <b>Your premium emoji pack is ready!</b> 💎\n\n"
+                    "✍️ Text: <b>{text}</b>\n🧩 Emoji: <b>{n}</b>\n"
+                    "🔗 Pack link:\n{link}\n\n"
+                    "Open the link, tap <b>Add Emoji</b>, then use it in any chat 😍🔥"),
+        "open_pack": "💎 Open the pack",
+        "create_fail": "❌ The pack could not be created.\n<code>{err}</code>\nPlease try again.",
+        "busy": "⏳ Please wait, another job is running.",
+        "color_names": {"pink": "Pink", "red": "Red", "purple": "Purple", "blue": "Blue",
+                        "cyan": "Cyan", "green": "Green", "gold": "Gold", "orange": "Orange",
+                        "brown": "Brown", "black": "Black", "white": "White", "rainbow": "Rainbow",
+                        "sunset": "Sunset", "ocean": "Ocean", "mint": "Mint", "lavender": "Lavender",
+                        "rose": "Rose", "neon": "Neon", "royal": "Royal", "fire": "Fire"},
+        "shape_names": {"ticket": "🎟 Ticket", "pill": "💊 Pill", "round": "▭ Rounded",
+                        "square": "⬛ Square", "oval": "🥚 Oval", "ribbon": "🎀 Ribbon",
+                        "diamond": "💎 Diamond", "hex": "⬡ Hexagon", "slant": "◢ Slanted",
+                        "wave": "〰️ Wave", "cloud": "☁️ Cloud", "burst": "💥 Burst",
+                        "arch": "🌈 Arch", "shield": "🛡 Shield", "tag": "🏷 Tag",
+                        "badge": "🏅 Badge", "outline": "🔲 Outline only",
+                        "frame": "🖼 Double frame", "plain": "✍️ Text only"},
+        "anim_names": {"shine": "✨ Shine", "pulse": "💓 Pulse", "bounce": "🏀 Bounce",
+                       "float": "🎈 Float", "wave": "🌊 Wave", "swing": "🎠 Swing",
+                       "shake": "📳 Shake", "jelly": "🍮 Jelly", "heartbeat": "❤️ Heartbeat",
+                       "slide": "↔️ Slide", "flip": "🔄 Flip", "glow": "🌟 Glow",
+                       "rainbow": "🌈 Rainbow", "sparkle": "✨ Sparkles", "confetti": "🎉 Confetti",
+                       "hearts": "💕 Hearts", "stars": "⭐ Stars", "reveal": "👀 Reveal",
+                       "fade": "🌫 Fade", "none": "⏸ No animation"},
+    },
+    "ar": {
+        "cat_ku": "🔤 خطوط كردية", "cat_ar": "🔤 خطوط عربية", "cat_en": "🔤 خطوط إنجليزية",
+        "cat_fa": "🔤 خطوط فارسية", "cat_tr": "🔤 خطوط تركية", "cat_ru": "🔤 خطوط روسية",
+        "title": "💎 <b>صانع الإيموجي المميز</b>",
+        "caption": ("💎 <b>الإيموجي المميز الخاص بك</b>\n"
+                    "✍️ النص: <b>{text}</b> · 🧩 {tiles} إيموجي\n"
+                    "🔤 الخط: <b>{font}</b>\n"
+                    "🎨 اللون: <b>{color}</b> · 🖼 القالب: <b>{shape}</b> · ✨ الحركة: <b>{anim}</b>\n\n"
+                    "👇 الخطوط منفصلة حسب اللغة: اضغط لغة لترى خطوطها فقط.\n"
+                    "عندما يعجبك كل شيء، اضغط الزر الأخضر لإنشاء الحزمة ✅"),
+        "create": "✅ إنشاء حزمة الإيموجي المميز",
+        "new_text": "✍️ نص جديد",
+        "tiles": "🧩 {n} إيموجي",
+        "back_preview": "↩️ العودة للمعاينة",
+        "fonts_title": "🔤 <b>{cat}</b> · {n} خط\nاختر واحدًا 👇",
+        "colors_title": "🎨 <b>الألوان</b> · {n} لون\nاختر واحدًا 👇",
+        "shapes_title": "🖼 <b>القوالب</b> · {n} قالب\nاختر واحدًا 👇",
+        "anims_title": "✨ <b>الحركات</b> · {n} حركة\nاختر واحدة 👇",
+        "prev_page": "◀ السابق", "next_page": "التالي ▶",
+        "expired": "⏰ انتهت هذه المعاينة. أرسل النص مرة أخرى.",
+        "bad_text": "⚠️ أرسل نصًا قصيرًا (1–{n} حرفًا)، بلا روابط أو أوامر.",
+        "no_pillow": "⚠️ Pillow غير موجود على هذا الخادم. أضف Pillow إلى requirements.txt",
+        "no_rtl": "⚠️ تشكيل الكردية/العربية غير متاح هنا. ارفع libfribidi.so.0 أو أضف arabic-reshaper و python-bidi.",
+        "font_fail": "⚠️ هذا الخط غير متاح الآن، اختر خطًا آخر.",
+        "font_missing": "⚠️ هذا الخط ينقصه بعض حروف نصك، اختر خطًا آخر.",
+        "creating": "⏳ <b>جارٍ إنشاء حزمة الإيموجي المميز…</b>\n🧩 تحضير {tiles} إيموجي، انتظر قليلًا ✨",
+        "no_ffmpeg": "⚠️ الإيموجي المتحرك يحتاج imageio-ffmpeg. أضفه إلى requirements.txt أو اختر «بدون حركة».",
+        "created": ("🎉 <b>حزمة الإيموجي المميز جاهزة!</b> 💎\n\n"
+                    "✍️ النص: <b>{text}</b>\n🧩 الإيموجي: <b>{n}</b>\n"
+                    "🔗 رابط الحزمة:\n{link}\n\n"
+                    "افتح الرابط واضغط <b>Add Emoji</b> ثم استخدمها في أي محادثة 😍🔥"),
+        "open_pack": "💎 فتح الحزمة",
+        "create_fail": "❌ تعذّر إنشاء الحزمة.\n<code>{err}</code>\nحاول مرة أخرى.",
+        "busy": "⏳ انتظر قليلًا، هناك عمل آخر جارٍ.",
+        "color_names": {"pink": "وردي", "red": "أحمر", "purple": "بنفسجي", "blue": "أزرق",
+                        "cyan": "سماوي", "green": "أخضر", "gold": "ذهبي", "orange": "برتقالي",
+                        "brown": "بني", "black": "أسود", "white": "أبيض", "rainbow": "قوس قزح",
+                        "sunset": "غروب", "ocean": "محيط", "mint": "نعناع", "lavender": "لافندر",
+                        "rose": "ورد", "neon": "نيون", "royal": "ملكي", "fire": "نار"},
+        "shape_names": {"ticket": "🎟 تذكرة", "pill": "💊 كبسولة", "round": "▭ حواف مستديرة",
+                        "square": "⬛ مربع", "oval": "🥚 بيضاوي", "ribbon": "🎀 شريط",
+                        "diamond": "💎 ألماس", "hex": "⬡ سداسي", "slant": "◢ مائل",
+                        "wave": "〰️ موجة", "cloud": "☁️ سحابة", "burst": "💥 انفجار",
+                        "arch": "🌈 قوس", "shield": "🛡 درع", "tag": "🏷 بطاقة",
+                        "badge": "🏅 وسام", "outline": "🔲 إطار فقط",
+                        "frame": "🖼 إطار مزدوج", "plain": "✍️ نص فقط"},
+        "anim_names": {"shine": "✨ لمعان", "pulse": "💓 نبض", "bounce": "🏀 قفز",
+                       "float": "🎈 طفو", "wave": "🌊 موجة", "swing": "🎠 تأرجح",
+                       "shake": "📳 اهتزاز", "jelly": "🍮 جيلي", "heartbeat": "❤️ نبض القلب",
+                       "slide": "↔️ انزلاق", "flip": "🔄 انقلاب", "glow": "🌟 توهج",
+                       "rainbow": "🌈 ألوان", "sparkle": "✨ بريق", "confetti": "🎉 قصاصات",
+                       "hearts": "💕 قلوب", "stars": "⭐ نجوم", "reveal": "👀 ظهور",
+                       "fade": "🌫 تلاشي", "none": "⏸ بدون حركة"},
+    },
+}
+
+
+def _emj_t(lang: str, key: str, **kw) -> str:
+    text = EMJ_T.get(lang, EMJ_T["ku"]).get(key) or EMJ_T["ku"].get(key) or key
+    try:
+        return text.format(**kw)
+    except (KeyError, IndexError, ValueError):
+        return text
+
+
+def _emj_name(lang: str, group: str, item_id: str) -> str:
+    names = EMJ_T.get(lang, EMJ_T["ku"]).get(group) or {}
+    return names.get(item_id) or EMJ_T["ku"][group].get(item_id, item_id)
+
+
+def _emj_font_entry(cat: str, font_id: str):
+    for entry in EMJ_FONTS.get(cat, []):
+        if entry[0] == font_id:
+            return entry
+    return None
+
+
+def _emj_find_font(font_id: str):
+    for cat in EMJ_CATS:
+        entry = _emj_font_entry(cat, font_id)
+        if entry:
+            return cat, entry
+    return None, None
+
+
+def _emj_color(color_id: str):
+    for c in EMJ_COLORS:
+        if c[0] == color_id:
+            return c
+    return EMJ_COLORS[0]
+
+
+async def _emj_save(uid: int, state: dict) -> None:
+    EMJ_MEM[uid] = dict(state)
+    await session_save(f"emj_{uid}", dict(state))
+
+
+async def _emj_load(uid: int) -> dict | None:
+    state = await session_get(f"emj_{uid}")
+    if isinstance(state, dict) and state.get("text"):
+        EMJ_MEM[uid] = dict(state)
+        return state
+    state = EMJ_MEM.get(uid)
+    return dict(state) if isinstance(state, dict) and state.get("text") else None
+
+
+def _emj_default_cat(text: str) -> str:
+    if re.search(r"[\u0400-\u04FF]", text):
+        return "ru"
+    if re.search(r"[ەێڕڵڤ]", text):
+        return "ku"
+    if _RTL_RE.search(text):
+        return "ku" if re.search(r"[گچپژ]", text) else "ar"
+    return "en"
+
+
+def _emj_is_reply(msg) -> bool:
+    """True when the user is answering the 'send your text' prompt."""
+    r = getattr(msg, "reply_to_message", None)
+    if not r or not r.from_user or not r.from_user.is_bot or not r.text:
+        return False
+    heads = {plain(tx(l, "emj_ask")).split("\n")[0].strip() for l in L}
+    return r.text.split("\n")[0].strip() in heads
+
+
+# ── fonts: owner's files first, then open fonts fetched once and cached ──────
+async def _emj_font_raw(entry) -> bytes | None:
+    """Raw TTF bytes for a catalog entry (None when it cannot be fetched)."""
+    if not entry:
+        return None
+    family = entry[2]
+    if family == "@kurdish":
+        return _custom_font("kurdish")[0] or _builtin_font()
+    if family == "@english":
+        return _custom_font("english")[0] or _builtin_font()
+    if family == "@builtin":
+        return _builtin_font()
+    if family in _EMJ_FONT_CACHE:
+        return _EMJ_FONT_CACHE[family]
+    cache_file = os.path.join(tempfile.gettempdir(),
+                              "emjfont_" + hashlib.md5(family.encode()).hexdigest() + ".ttf")
+    try:
+        if os.path.exists(cache_file) and os.path.getsize(cache_file) > 5000:
+            with open(cache_file, "rb") as f:
+                raw = f.read()
+            _EMJ_FONT_CACHE[family] = raw
+            return raw
+    except OSError:
+        pass
+    raw = None
+    try:
+        # A plain user-agent makes Google Fonts return one full-charset TTF
+        # (a browser UA would return subset WOFF2 files Pillow cannot read).
+        css_url = "https://fonts.googleapis.com/css2?family=" + urllib.parse.quote(family, safe=":@")
+        r = await http().get(css_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+        m = re.search(r"url\([\"\']?(https://fonts\.gstatic\.com/[^)\"\']+)", r.text or "") if r.status_code == 200 else None
+        if m:
+            r2 = await http().get(m.group(1), headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+            if r2.status_code == 200 and 5000 < len(r2.content) < 9_000_000:
+                raw = r2.content
+    except Exception as e:                                              # noqa: BLE001
+        log.info("emoji font fetch failed for %s: %s", family, e)
+    if raw:
+        try:                                                            # must really load as a font
+            from PIL import ImageFont                                   # type: ignore
+            ImageFont.truetype(io.BytesIO(raw), 32)
+        except Exception:                                               # noqa: BLE001
+            raw = None
+    if raw:
+        _EMJ_FONT_CACHE[family] = raw
+        try:
+            with open(cache_file, "wb") as f:
+                f.write(raw)
+        except OSError:
+            pass
+    return raw
+
+
+def _emj_font_ok(raw: bytes | None, text: str) -> bool:
+    """True when the font can draw every letter of the text (no tofu boxes)."""
+    if not raw:
+        return False
+    try:
+        return not _missing_chars(raw, _shape(text, text_engine())[0])
+    except Exception:                                                   # noqa: BLE001
+        return False
+
+
+async def _emj_state_font(state: dict) -> bytes:
+    """Font bytes for the current state, falling back to a font that works."""
+    _cat, entry = _emj_find_font(state.get("font", ""))
+    raw = await _emj_font_raw(entry)
+    if raw and _emj_font_ok(raw, state.get("text", "")):
+        return raw
+    kind = "kurdish" if _RTL_RE.search(state.get("text", "")) else "english"
+    return _custom_font(kind)[0] or _builtin_font()
+
+
+# ── drawing the wide banner (sliced into 100×100 emoji tiles afterwards) ─────
+def _emj_gradient(size: tuple, c1: tuple, c2: tuple, rainbow: bool = False):
+    from PIL import Image                                               # type: ignore
+    w, h = size
+    strip = Image.new("RGB", (256, 1))
+    stops = [(255, 0, 90), (255, 140, 0), (255, 220, 0), (0, 210, 90),
+             (0, 170, 255), (150, 60, 255), (255, 0, 90)] if rainbow else [c1, c2]
+    px = []
+    for x in range(256):
+        t = x / 255 * (len(stops) - 1)
+        i = min(len(stops) - 2, int(t))
+        f = t - i
+        px.append(tuple(int(stops[i][k] + (stops[i + 1][k] - stops[i][k]) * f) for k in range(3)))
+    strip.putdata(px)
+    return strip.resize((w, h)).convert("RGBA")
+
+
+def _emj_shape_mask(size: tuple, shape: str):
+    """(mask, filled) — mask is an 'L' image; filled=False → outline/text only."""
+    from PIL import Image, ImageDraw                                   # type: ignore
+    w, h = size
+    ss = max(1, h // 100)
+    m = Image.new("L", size, 0)
+    d = ImageDraw.Draw(m)
+    x0, y0, x1, y1 = 5 * ss, 7 * ss, w - 5 * ss, h - 7 * ss
+    cx, cy = w / 2, h / 2
+    if shape == "ticket":
+        d.rounded_rectangle((x0, y0, x1, y1), radius=18 * ss, fill=255)
+        r = 13 * ss
+        d.ellipse((-r, cy - r, r, cy + r), fill=0)                     # side notches
+        d.ellipse((w - r, cy - r, w + r, cy + r), fill=0)
+    elif shape == "pill":
+        d.rounded_rectangle((x0, y0, x1, y1), radius=(y1 - y0) // 2, fill=255)
+    elif shape == "square":
+        d.rounded_rectangle((x0, y0, x1, y1), radius=5 * ss, fill=255)
+    elif shape == "oval":
+        d.ellipse((x0, y0, x1, y1), fill=255)
+    elif shape == "ribbon":
+        cut = 20 * ss
+        d.polygon([(x0, y0), (x1, y0), (x1 - cut, cy), (x1, y1), (x0, y1), (x0 + cut, cy)], fill=255)
+    elif shape == "diamond":
+        d.polygon([(cx, y0), (x1, cy), (cx, y1), (x0, cy)], fill=255)
+    elif shape == "hex":
+        cut = 26 * ss
+        d.polygon([(x0 + cut, y0), (x1 - cut, y0), (x1, cy), (x1 - cut, y1),
+                   (x0 + cut, y1), (x0, cy)], fill=255)
+    elif shape == "slant":
+        cut = 24 * ss
+        d.polygon([(x0 + cut, y0), (x1, y0), (x1 - cut, y1), (x0, y1)], fill=255)
+    elif shape == "wave":
+        pts = []
+        for x in range(int(x0), int(x1) + 1, 4 * ss):
+            pts.append((x, y0 + 7 * ss + 6 * ss * math.sin((x - x0) / max(1, w) * math.pi * 4)))
+        for x in range(int(x1), int(x0) - 1, -4 * ss):
+            pts.append((x, y1 - 7 * ss + 6 * ss * math.sin((x - x0) / max(1, w) * math.pi * 4)))
+        d.polygon(pts, fill=255)
+    elif shape == "cloud":
+        d.rounded_rectangle((x0, y0 + 16 * ss, x1, y1), radius=26 * ss, fill=255)
+        n = max(3, w // (70 * ss))
+        for i in range(n + 1):
+            ccx = x0 + (x1 - x0) * i / n
+            r = (24 + (i % 2) * 8) * ss
+            d.ellipse((ccx - r, y0 + 18 * ss - r, ccx + r, y0 + 18 * ss + r), fill=255)
+    elif shape == "burst":
+        pts = []
+        spikes = max(14, w // (26 * ss))
+        for i in range(spikes * 2):
+            ang = math.pi * i / spikes
+            rx = (x1 - x0) / 2 * (1.0 if i % 2 == 0 else 0.90)
+            ry = (y1 - y0) / 2 * (1.0 if i % 2 == 0 else 0.82)
+            pts.append((cx + rx * math.cos(ang), cy + ry * math.sin(ang)))
+        d.polygon(pts, fill=255)
+    elif shape == "arch":
+        d.pieslice((x0, y0, x1, y0 + (x1 - x0)), 180, 360, fill=255)
+        d.rectangle((x0, cy - 6 * ss, x1, y1), fill=255)
+        d.rounded_rectangle((x0, y1 - 22 * ss, x1, y1), radius=10 * ss, fill=255)
+    elif shape == "shield":
+        pts = [(x0, y0), (x1, y0), (x1, cy)]
+        for i in range(13):
+            t = i / 12
+            pts.append((x1 - (x1 - cx) * t, cy + (y1 - cy) * math.sin(t * math.pi / 2)))
+        for i in range(12, -1, -1):
+            t = i / 12
+            pts.append((x0 + (cx - x0) * t, cy + (y1 - cy) * math.sin(t * math.pi / 2)))
+        d.polygon(pts, fill=255)
+    elif shape == "tag":
+        cut = 26 * ss
+        d.polygon([(x0, y0), (x1 - cut, y0), (x1, cy), (x1 - cut, y1), (x0, y1)], fill=255)
+        r = 8 * ss
+        d.ellipse((x0 + 14 * ss - r, cy - r, x0 + 14 * ss + r, cy + r), fill=0)
+    elif shape == "badge":
+        d.rounded_rectangle((x0 + 18 * ss, y0, x1 - 18 * ss, y1), radius=18 * ss, fill=255)
+        r = (y1 - y0) // 2
+        d.ellipse((x0, cy - r, x0 + 2 * r, cy + r), fill=255)
+        d.ellipse((x1 - 2 * r, cy - r, x1, cy + r), fill=255)
+    elif shape in ("outline", "frame"):
+        d.rounded_rectangle((x0, y0, x1, y1), radius=20 * ss, outline=255, width=7 * ss)
+        if shape == "frame":
+            d.rounded_rectangle((x0 + 11 * ss, y0 + 11 * ss, x1 - 11 * ss, y1 - 11 * ss),
+                                radius=14 * ss, outline=255, width=3 * ss)
+        return m, False
+    elif shape == "plain":
+        return m, False
+    else:                                                               # round
+        d.rounded_rectangle((x0, y0, x1, y1), radius=22 * ss, fill=255)
+    return m, True
+
+
+def _emj_fit_font(draw, text: str, raw: bytes, max_w: int, max_h: int, engine: str):
+    """Largest font size whose shaped text fits the box."""
+    shaped, kw = _shape(text, engine)
+    lo, hi, best = 12, 130, None
+    while lo <= hi:
+        size = (lo + hi) // 2
+        font = _font(size, engine, raw)
+        stroke = max(1, size // 22)
+        box = draw.textbbox((0, 0), shaped, font=font, stroke_width=stroke, **kw)
+        if box[2] - box[0] <= max_w and box[3] - box[1] <= max_h:
+            best = (font, stroke, box)
+            lo = size + 2
+        else:
+            hi = size - 2
+    if best is None:
+        font = _font(14, engine, raw)
+        best = (font, 1, draw.textbbox((0, 0), shaped, font=font, stroke_width=1, **kw))
+    return shaped, kw, best
+
+
+def _emj_auto_tiles(text: str, raw: bytes) -> int:
+    from PIL import Image, ImageDraw                                   # type: ignore
+    engine = text_engine()
+    d = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
+    shaped, kw = _shape(text, engine)
+    font = _font(58, engine, raw)
+    box = d.textbbox((0, 0), shaped, font=font, **kw)
+    floor = 3 if len(text.strip()) >= 3 else 2
+    return max(floor, min(EMJ_MAX_TILES, math.ceil((box[2] - box[0] + 52) / 100)))
+
+
+def _emj_banner(state: dict, raw: bytes, tiles: int):
+    """The styled banner at 3× (300 px tall), before animation/slicing."""
+    from PIL import Image, ImageDraw, ImageFilter                       # type: ignore
+    ss, w, h = 3, tiles * 300, 300
+    _cid, _dot, c1, c2, fg, accent = _emj_color(state.get("color", "pink"))
+    shape = state.get("shape", "ticket")
+    mask, filled = _emj_shape_mask((w, h), shape)
+    base = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    grad = _emj_gradient((w, h), c1, c2, rainbow=(state.get("color") == "rainbow"))
+    if filled or shape in ("outline", "frame"):
+        base.paste(grad, (0, 0), mask)
+        # soft gloss across the top + a darker rim, like the reference bot
+        gloss = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        ImageDraw.Draw(gloss).ellipse((-w * 0.1, -h * 0.95, w * 1.1, h * 0.42),
+                                      fill=(255, 255, 255, 52))
+        gloss.putalpha(Image.composite(gloss.getchannel("A"),
+                                       Image.new("L", (w, h), 0), mask))
+        base.alpha_composite(gloss)
+        rim = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        edge = mask.filter(ImageFilter.MaxFilter(7))
+        from PIL import ImageChops                                      # type: ignore
+        rim.putalpha(ImageChops.subtract(edge, mask).point(lambda v: v // 3))
+        base.alpha_composite(rim)
+    # text
+    engine = text_engine()
+    text = state.get("text", "")
+    d = ImageDraw.Draw(base)
+    pad = {"diamond": 0.30, "oval": 0.16, "burst": 0.13, "tag": 0.10,
+           "ribbon": 0.11, "hex": 0.10, "slant": 0.11}.get(shape, 0.055)
+    shaped, kw, (font, stroke, box) = _emj_fit_font(
+        d, text, raw, int(w * (1 - 2 * pad)), int(h * 0.72), engine)
+    tw, th = box[2] - box[0], box[3] - box[1]
+    x, y = (w - tw) / 2 - box[0], (h - th) / 2 - box[1]
+    text_fill = fg if filled else accent
+    shadow = (0, 0, 0, 110) if filled else accent + (90,)
+    d.text((x, y + 3 * ss), shaped, font=font, fill=shadow, stroke_width=stroke,
+           stroke_fill=shadow, **kw)
+    d.text((x, y), shaped, font=font, fill=text_fill + (255,), stroke_width=stroke,
+           stroke_fill=text_fill + (255,), **kw)
+    return base
+
+
+def _emj_particles(frame, kind: str, phase: float, seed_text: str):
+    """Twinkling sparkles / falling confetti, hearts or stars over the banner."""
+    from PIL import ImageDraw                                           # type: ignore
+    w, h = frame.size
+    d = ImageDraw.Draw(frame, "RGBA")
+    seed = int(hashlib.md5(seed_text.encode()).hexdigest()[:8], 16)
+    palette = [(255, 214, 0), (255, 105, 180), (0, 210, 235), (120, 255, 140), (255, 255, 255)]
+    for i in range(26):
+        r1 = ((seed >> (i % 24)) + i * 2654435761) % 1000 / 1000
+        r2 = ((seed >> ((i * 7) % 24)) + i * 40503) % 1000 / 1000
+        x = r1 * w
+        if kind in ("confetti", "hearts", "stars"):
+            y = ((r2 + phase / (2 * math.pi)) % 1.0) * (h + 24) - 12
+        else:
+            y = 8 + r2 * (h - 16)
+        tw = 0.35 + 0.65 * abs(math.sin(phase * 2 + i * 1.7))
+        col = palette[i % len(palette)] + (int(235 * tw),)
+        s = (5 + (i % 4) * 2.2) * tw * max(1.0, h / 150)
+        if kind == "hearts":
+            d.ellipse((x - s, y - s * 0.6, x, y + s * 0.4), fill=col)
+            d.ellipse((x, y - s * 0.6, x + s, y + s * 0.4), fill=col)
+            d.polygon([(x - s * 0.92, y), (x + s * 0.92, y), (x, y + s * 1.25)], fill=col)
+        elif kind == "confetti":
+            ang = phase * 2 + i
+            dx, dy = s * math.cos(ang), s * 0.45 * math.sin(ang)
+            d.polygon([(x - dx, y - dy), (x + dx, y - dy * 0.4),
+                       (x + dx * 0.7, y + s * 0.55), (x - dx * 0.7, y + s * 0.55)], fill=col)
+        else:                                                           # sparkle / star: 4-point star
+            d.polygon([(x, y - s * 1.5), (x + s * 0.34, y - s * 0.34), (x + s * 1.5, y),
+                       (x + s * 0.34, y + s * 0.34), (x, y + s * 1.5),
+                       (x - s * 0.34, y + s * 0.34), (x - s * 1.5, y),
+                       (x - s * 0.34, y - s * 0.34)], fill=col)
+    return frame
+
+
+def _emj_frames(state: dict, raw: bytes, tiles: int, tile_px: int) -> list:
+    """Animated frames of the whole banner (tiles stay in sync when sliced)."""
+    from PIL import Image, ImageDraw, ImageFilter                       # type: ignore
+    banner = _emj_banner(state, raw, tiles)
+    w, h = tiles * tile_px, tile_px
+    base = banner.resize((w, h), Image.LANCZOS)
+    anim = state.get("anim", "shine")
+    if anim == "none":
+        return [base]
+    frames = []
+    for i in range(EMJ_FRAMES):
+        phase = 2 * math.pi * i / EMJ_FRAMES
+        s = math.sin(phase)
+        img, dx, dy = base, 0, 0
+        if anim in ("pulse", "heartbeat", "jelly", "flip"):
+            if anim == "pulse":
+                fx = fy = 1 + 0.055 * s
+            elif anim == "heartbeat":
+                beat = max(0.0, math.sin(phase * 2)) ** 3
+                fx = fy = 1 + 0.09 * beat
+            elif anim == "jelly":
+                fx, fy = 1 + 0.07 * s, 1 - 0.07 * s
+            else:                                                       # flip around the vertical axis
+                fx, fy = max(0.06, abs(math.cos(phase))), 1.0
+            nw, nh = max(2, int(w * fx)), max(2, int(h * fy))
+            img = base.resize((nw, nh), Image.LANCZOS)
+            if anim == "flip" and math.cos(phase) < 0:
+                img = img.transpose(Image.FLIP_LEFT_RIGHT)
+            dx, dy = (w - nw) // 2, (h - nh) // 2
+        elif anim in ("swing", "shake"):
+            angle = 3.2 * s if anim == "swing" else 1.6 * math.sin(phase * 4)
+            img = base.rotate(angle, resample=Image.BICUBIC, expand=False)
+            if anim == "shake":
+                dx = int(3 * math.sin(phase * 6) * h / 150)
+        elif anim == "wave":
+            img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            strip = max(4, w // 60)
+            for x in range(0, w, strip):
+                off = int(0.055 * h * math.sin(phase + x / max(1, w) * math.pi * 3))
+                img.paste(base.crop((x, 0, min(w, x + strip), h)), (x, off))
+        elif anim == "bounce":
+            dy = -int(abs(math.sin(phase)) * 0.13 * h)
+        elif anim == "float":
+            dy = int(s * 0.06 * h)
+            dx = int(math.cos(phase) * 0.012 * w)
+        elif anim == "slide":
+            dx = int(s * 0.035 * w)
+        frame = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        if anim == "glow":
+            glow = base.filter(ImageFilter.GaussianBlur(max(3, h // 22)))
+            alpha = glow.getchannel("A").point(lambda v: int(v * (0.35 + 0.4 * abs(s))))
+            glow.putalpha(alpha)
+            frame.alpha_composite(glow)
+        frame.alpha_composite(img, (dx, dy))
+        if anim == "rainbow":
+            hsv = frame.convert("HSV")
+            hh, sat, val = hsv.split()
+            shift = int(255 * i / EMJ_FRAMES)
+            hh = hh.point(lambda v, sh=shift: (v + sh) % 256)
+            frame = Image.merge("HSV", (hh, sat, val)).convert("RGBA")
+            frame.putalpha(img.getchannel("A") if img.size == (w, h) else base.getchannel("A"))
+        elif anim == "shine":
+            band = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            bx = -0.25 * w + 1.5 * w * i / EMJ_FRAMES
+            ImageDraw.Draw(band).polygon(
+                [(bx, h), (bx + 0.16 * w, 0), (bx + 0.30 * w, 0), (bx + 0.14 * w, h)],
+                fill=(255, 255, 255, 105))
+            band.putalpha(Image.composite(band.getchannel("A"),
+                                          Image.new("L", (w, h), 0),
+                                          base.getchannel("A")))
+            frame.alpha_composite(band)
+        elif anim in ("sparkle", "confetti", "hearts", "stars"):
+            frame = _emj_particles(frame, anim, phase, state.get("text", ""))
+        elif anim == "reveal":
+            t = i / EMJ_FRAMES
+            frac = min(1.0, t / 0.62) if t < 0.82 else max(0.0, 1 - (t - 0.82) / 0.18)
+            mask = Image.new("L", (w, h), 0)
+            ImageDraw.Draw(mask).rectangle((0, 0, int(w * frac), h), fill=255)
+            frame.putalpha(Image.composite(frame.getchannel("A"),
+                                           Image.new("L", (w, h), 0), mask))
+        elif anim == "fade":
+            a = 0.35 + 0.65 * (0.5 + 0.5 * s)
+            frame.putalpha(frame.getchannel("A").point(lambda v, f=a: int(v * f)))
+        frames.append(frame)
+    return frames
+
+
+def _emj_preview_gif(state: dict, raw: bytes, tiles: int) -> bytes:
+    """Live preview as an animated GIF on a clean light background."""
+    from PIL import Image                                               # type: ignore
+    frames = _emj_frames(state, raw, tiles, 150 if tiles <= 4 else 120 if tiles <= 8 else 100)
+    out = []
+    for fr in frames:
+        bg = Image.new("RGBA", fr.size, (248, 249, 252, 255))
+        bg.alpha_composite(fr)
+        out.append(bg.convert("P", palette=Image.ADAPTIVE, colors=192))
+    buf = io.BytesIO()
+    out[0].save(buf, "GIF", save_all=True, append_images=out[1:],
+                duration=83, loop=0, optimize=True)
+    return buf.getvalue()
+
+
+async def _emj_tile_webm(frames: list) -> bytes | None:
+    """One 100×100 tile as WEBM/VP9 (Telegram video custom emoji)."""
+    exe = ffmpeg_path()
+    if not exe:
+        return None
+    for step, crf in ((1, 34), (1, 44), (2, 48)):
+        chosen = frames[::step]
+        with tempfile.TemporaryDirectory() as d:
+            for i, fr in enumerate(chosen):
+                fr.save(os.path.join(d, f"f{i:03d}.png"), "PNG")
+            dst = os.path.join(d, "tile.webm")
+            fps = str(12 // step)
+            proc = await asyncio.create_subprocess_exec(
+                exe, "-y", "-v", "error", "-framerate", fps, "-i", os.path.join(d, "f%03d.png"),
+                "-an", "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0",
+                "-crf", str(crf), "-deadline", "realtime", "-cpu-used", "5",
+                "-row-mt", "1", "-auto-alt-ref", "0", dst,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+            try:
+                _out, err = await asyncio.wait_for(proc.communicate(), 25)
+            except asyncio.TimeoutError:
+                proc.kill()
+                return None
+            if proc.returncode != 0 or not os.path.exists(dst):
+                log.info("emoji tile ffmpeg failed: %s", (err or b"")[-200:])
+                return None
+            with open(dst, "rb") as f:
+                data = f.read()
+            if len(data) <= 256_000:
+                return data
+    return None
+
+
+def _emj_tile_webp(frame) -> bytes:
+    buf = io.BytesIO()
+    frame.save(buf, "WEBP", quality=95, method=6)
+    return buf.getvalue()
+
+
+def _emj_input_sticker(data: bytes, fmt: str):
+    from telegram import InputSticker                                   # type: ignore
+    f = io.BytesIO(data)
+    f.name = "emoji.webm" if fmt == "video" else "emoji.webp"
+    try:
+        return InputSticker(sticker=f, emoji_list=["✨"], format=fmt)
+    except TypeError:
+        return InputSticker(sticker=f, emoji_list=["✨"])
+
+
+# ── preview screen + keyboards ───────────────────────────────────────────────
+def _emj_font_label(entry) -> str:
+    if entry and entry[2] == "@kurdish" and not _custom_font("kurdish")[0]:
+        return "Built-in"
+    if entry and entry[2] == "@english" and not _custom_font("english")[0]:
+        return "Built-in"
+    return entry[1] if entry else "—"
+
+
+def _emj_caption(lang: str, state: dict) -> str:
+    _cat, entry = _emj_find_font(state.get("font", ""))
+    color = _emj_color(state.get("color", "pink"))
+    return _emj_t(lang, "caption", text=esc(state.get("text", "")),
+                  tiles=int(state.get("tiles") or 0),
+                  font=esc(_emj_font_label(entry)),
+                  color=f"{color[1]} {_emj_name(lang, 'color_names', color[0])}",
+                  shape=_emj_name(lang, "shape_names", state.get("shape", "ticket")),
+                  anim=_emj_name(lang, "anim_names", state.get("anim", "shine")))
+
+
+def _emj_kb(lang: str, state: dict) -> Kb:
+    cat = state.get("cat", "ku")
+    _c, entry = _emj_find_font(state.get("font", ""))
+    color = _emj_color(state.get("color", "pink"))
+    rows = [
+        [Btn(("✅ " if cat == c else "") + _emj_t(lang, f"cat_{c}"), callback_data=f"emj_cat_{c}")
+         for c in ("ku", "ar", "en")],
+        [Btn(("✅ " if cat == c else "") + _emj_t(lang, f"cat_{c}"), callback_data=f"emj_cat_{c}")
+         for c in ("fa", "tr", "ru")],
+        [Btn("👈🏻", callback_data="emj_font_prev"),
+         Btn(f"🔤 {_emj_font_label(entry)}", callback_data=f"emj_fontlist_{state.get('cat', 'ku')}_0"),
+         Btn("👉🏻", callback_data="emj_font_next")],
+        [Btn("👈🏻", callback_data="emj_color_prev"),
+         Btn(f"{color[1]} {_emj_name(lang, 'color_names', color[0])}", callback_data="emj_colorlist"),
+         Btn("👉🏻", callback_data="emj_color_next")],
+        [Btn("👈🏻", callback_data="emj_shape_prev"),
+         Btn(_emj_name(lang, "shape_names", state.get("shape", "ticket")), callback_data="emj_shapelist"),
+         Btn("👉🏻", callback_data="emj_shape_next")],
+        [Btn("👈🏻", callback_data="emj_anim_prev"),
+         Btn(_emj_name(lang, "anim_names", state.get("anim", "shine")), callback_data="emj_animlist"),
+         Btn("👉🏻", callback_data="emj_anim_next")],
+        [Btn("➖", callback_data="emj_tiles_minus"),
+         Btn(_emj_t(lang, "tiles", n=int(state.get("tiles") or 0)), callback_data="noop"),
+         Btn("➕", callback_data="emj_tiles_plus"),
+         Btn(_emj_t(lang, "new_text"), callback_data="emj_new")],
+        [Btn(_emj_t(lang, "create"), callback_data="emj_create")],
+        back_row(lang),
+    ]
+    return Kb(rows)
+
+
+def _emj_list_kb(lang: str, kind: str, state: dict, page: int = 0, cat: str | None = None) -> tuple[str, Kb]:
+    rows, title = [], ""
+    if kind == "font":
+        cat = cat if cat in EMJ_FONTS else state.get("cat", "ku")
+        items = EMJ_FONTS.get(cat, [])
+        per = 10
+        pages = max(1, math.ceil(len(items) / per))
+        page = max(0, min(page, pages - 1))
+        title = _emj_t(lang, "fonts_title", cat=_emj_t(lang, f"cat_{cat}"), n=len(items))
+        chunk = items[page * per:(page + 1) * per]
+        for i in range(0, len(chunk), 2):
+            rows.append([Btn(("✅ " if state.get("font") == e[0] else "🔤 ") + _emj_font_label(e),
+                             callback_data=f"emj_font_{e[0]}") for e in chunk[i:i + 2]])
+        if pages > 1:
+            rows.append([Btn(_emj_t(lang, "prev_page"), callback_data=f"emj_fontlist_{cat}_{max(0, page - 1)}"),
+                         Btn(f"{page + 1}/{pages}", callback_data="noop"),
+                         Btn(_emj_t(lang, "next_page"), callback_data=f"emj_fontlist_{cat}_{min(pages - 1, page + 1)}")])
+    elif kind == "color":
+        title = _emj_t(lang, "colors_title", n=len(EMJ_COLORS))
+        for i in range(0, len(EMJ_COLORS), 3):
+            rows.append([Btn(("✅ " if state.get("color") == c[0] else "") +
+                             f"{c[1]} {_emj_name(lang, 'color_names', c[0])}",
+                             callback_data=f"emj_color_{c[0]}") for c in EMJ_COLORS[i:i + 3]])
+    elif kind == "shape":
+        title = _emj_t(lang, "shapes_title", n=len(EMJ_SHAPES))
+        for i in range(0, len(EMJ_SHAPES), 2):
+            rows.append([Btn(("✅ " if state.get("shape") == s else "") +
+                             _emj_name(lang, "shape_names", s),
+                             callback_data=f"emj_shape_{s}") for s in EMJ_SHAPES[i:i + 2]])
+    else:
+        title = _emj_t(lang, "anims_title", n=len(EMJ_ANIMS))
+        for i in range(0, len(EMJ_ANIMS), 2):
+            rows.append([Btn(("✅ " if state.get("anim") == a else "") +
+                             _emj_name(lang, "anim_names", a),
+                             callback_data=f"emj_anim_{a}") for a in EMJ_ANIMS[i:i + 2]])
+    rows.append([Btn(_emj_t(lang, "back_preview"), callback_data="emj_back")])
+    return title, Kb(rows)
+
+
+async def _emj_send_preview(ctx, chat_id: int, uid: int, lang: str, state: dict):
+    raw = await _emj_state_font(state)
+    if not state.get("tiles"):
+        state["tiles"] = await asyncio.to_thread(_emj_auto_tiles, state["text"], raw)
+    gif = await asyncio.to_thread(_emj_preview_gif, state, raw, int(state["tiles"]))
+    msg = await ctx.bot.send_animation(
+        chat_id, InputFile(gif, filename="preview.gif"),
+        caption=_emj_caption(lang, state), reply_markup=_emj_kb(lang, state), **_UP)
+    state["chat"], state["mid"] = chat_id, msg.message_id
+    await _emj_save(uid, state)
+    return msg
+
+
+async def _emj_refresh(cb: "CB", state: dict) -> None:
+    """Re-render the preview in place (new animation + caption + buttons)."""
+    raw = await _emj_state_font(state)
+    if not state.get("tiles"):
+        state["tiles"] = await asyncio.to_thread(_emj_auto_tiles, state["text"], raw)
+    gif = await asyncio.to_thread(_emj_preview_gif, state, raw, int(state["tiles"]))
+    await _emj_save(cb.uid, state)
+    try:
+        from telegram import InputMediaAnimation                        # type: ignore
+        await cb.q.message.edit_media(
+            media=InputMediaAnimation(media=InputFile(gif, filename="preview.gif"),
+                                      caption=_emj_caption(cb.lang, state)),
+            reply_markup=_emj_kb(cb.lang, state))
+    except TelegramError as e:
+        if "not modified" in str(e).lower():
+            return
+        log.info("emoji preview edit failed, sending a new one: %s", e)
+        await _emj_send_preview(cb.ctx, cb.q.message.chat_id, cb.uid, cb.lang, state)
+
+
+async def _emj_show_list(cb: "CB", kind: str, state: dict, page: int = 0, cat: str | None = None) -> None:
+    title, kb = _emj_list_kb(cb.lang, kind, state, page, cat)
+    try:
+        await cb.q.message.edit_caption(caption=title, reply_markup=kb)
+    except TelegramError:
+        await cb.ctx.bot.send_message(cb.q.message.chat_id, title, reply_markup=kb)
+
+
+def _emj_cycle(items: list, current, step: int):
+    ids = [i[0] if isinstance(i, tuple) else i for i in items]
+    try:
+        return ids[(ids.index(current) + step) % len(ids)]
+    except ValueError:
+        return ids[0]
+
+
+async def _emj_apply_font(cb: "CB", state: dict, cat: str, entry) -> bool:
+    """Switch font only when it really loads and covers the text."""
+    raw = await _emj_font_raw(entry)
+    if not raw:
+        await cb.answer(_emj_t(cb.lang, "font_fail"), True)
+        return False
+    if not _emj_font_ok(raw, state.get("text", "")):
+        await cb.answer(_emj_t(cb.lang, "font_missing"), True)
+        return False
+    state["cat"], state["font"] = cat, entry[0]
+    await cb.answer()
+    await _emj_refresh(cb, state)
+    return True
+
+
+async def route_emj(cb: "CB", data: str):
+    uid, lang = cb.uid, cb.lang
+    if data in ("ask_emj", "emj_new"):
+        ok, _missing = await check_join(uid, cb.ctx)
+        if not ok and not bypass_join(uid):
+            return await cb.answer(cb.t("not_joined"), True)
+        await cb.answer()
+        return await cb.q.message.reply_text(tx(lang, "emj_ask"),
+                                             reply_markup=ForceReply(selective=True))
+    state = await _emj_load(uid)
+    if not state:
+        await cb.answer(_emj_t(lang, "expired"), True)
+        return await cb.q.message.reply_text(tx(lang, "emj_ask"),
+                                             reply_markup=ForceReply(selective=True))
+    if data == "emj_back":
+        await cb.answer()
+        return await _emj_refresh(cb, state)
+    if data.startswith("emj_cat_"):
+        cat = data[len("emj_cat_"):]
+        if cat in EMJ_FONTS:
+            await cb.answer()
+            return await _emj_show_list(cb, "font", state, 0, cat)
+        return await cb.answer()
+    if data.startswith("emj_fontlist_"):
+        parts = data[len("emj_fontlist_"):].rsplit("_", 1)
+        cat = parts[0] if len(parts) == 2 and parts[0] in EMJ_FONTS else state.get("cat", "ku")
+        page = int(parts[1]) if len(parts) == 2 and parts[1].isdigit() else 0
+        await cb.answer()
+        return await _emj_show_list(cb, "font", state, page, cat)
+    if data in ("emj_colorlist", "emj_shapelist", "emj_animlist"):
+        await cb.answer()
+        return await _emj_show_list(cb, data[4:-4], state)
+    if data.startswith("emj_font_") and data not in ("emj_font_prev", "emj_font_next"):
+        cat, entry = _emj_find_font(data[len("emj_font_"):])
+        if entry:
+            return await _emj_apply_font(cb, state, cat, entry)
+        return await cb.answer()
+    if data in ("emj_font_prev", "emj_font_next"):
+        cat = state.get("cat", "ku")
+        items = EMJ_FONTS.get(cat, [])
+        step = 1 if data.endswith("next") else -1
+        current = state.get("font") if _emj_font_entry(cat, state.get("font", "")) else items[0][0]
+        for _try in range(len(items)):                                  # skip fonts that cannot draw it
+            nxt = _emj_cycle(items, current, step)
+            entry = _emj_font_entry(cat, nxt)
+            raw = await _emj_font_raw(entry)
+            if raw and _emj_font_ok(raw, state.get("text", "")):
+                return await _emj_apply_font(cb, state, cat, entry)
+            current = nxt
+        return await cb.answer(_emj_t(lang, "font_fail"), True)
+    if data.startswith("emj_color_") or data in ("emj_color_prev", "emj_color_next"):
+        state["color"] = (_emj_cycle(EMJ_COLORS, state.get("color", "pink"),
+                                     1 if data.endswith("next") else -1)
+                          if data.endswith(("prev", "next")) else data[len("emj_color_"):])
+        await cb.answer()
+        return await _emj_refresh(cb, state)
+    if data.startswith("emj_shape_") or data in ("emj_shape_prev", "emj_shape_next"):
+        state["shape"] = (_emj_cycle(list(EMJ_SHAPES), state.get("shape", "ticket"),
+                                     1 if data.endswith("next") else -1)
+                          if data.endswith(("prev", "next")) else data[len("emj_shape_"):])
+        await cb.answer()
+        return await _emj_refresh(cb, state)
+    if data.startswith("emj_anim_") or data in ("emj_anim_prev", "emj_anim_next"):
+        state["anim"] = (_emj_cycle(list(EMJ_ANIMS), state.get("anim", "shine"),
+                                    1 if data.endswith("next") else -1)
+                         if data.endswith(("prev", "next")) else data[len("emj_anim_"):])
+        await cb.answer()
+        return await _emj_refresh(cb, state)
+    if data in ("emj_tiles_plus", "emj_tiles_minus"):
+        tiles = int(state.get("tiles") or 2) + (1 if data.endswith("plus") else -1)
+        state["tiles"] = max(1, min(EMJ_MAX_TILES, tiles))
+        await cb.answer()
+        return await _emj_refresh(cb, state)
+    if data == "emj_create":
+        return await _emj_create(cb, state)
+    return await cb.answer()
+
+
+async def _emj_create(cb: "CB", state: dict):
+    uid, lang, chat_id = cb.uid, cb.lang, cb.q.message.chat_id
+    animated = state.get("anim", "shine") != "none"
+    if animated and not ffmpeg_path():
+        return await cb.answer(_emj_t(lang, "no_ffmpeg"), True)
+    if not await acquire_lock(uid):
+        return await cb.answer(_emj_t(lang, "busy"), True)
+    try:
+        await cb.answer()
+        tiles = int(state.get("tiles") or 2)
+        try:
+            await cb.q.message.edit_caption(
+                caption=_emj_t(lang, "creating", tiles=tiles), reply_markup=None)
+        except TelegramError:
+            pass
+        raw = await _emj_state_font(state)
+        frames = await asyncio.to_thread(_emj_frames, state, raw, tiles, 100)
+        stickers, fmt = [], "video" if animated else "static"
+        for t in range(tiles):                                          # slice the banner into tiles
+            tile_frames = [fr.crop((t * 100, 0, (t + 1) * 100, 100)) for fr in frames]
+            if animated:
+                data = await _emj_tile_webm(tile_frames)
+                if not data:
+                    raise RuntimeError("tile webm failed")
+            else:
+                data = await asyncio.to_thread(_emj_tile_webp, tile_frames[0])
+            stickers.append(_emj_input_sticker(data, fmt))
+        title = clip(state.get("text", ""), 64) or "Premium Emoji"
+        name, last_err = None, None
+        for _attempt in range(2):                                       # retry once on a taken name
+            suffix = f"_by_{BOT_USERNAME}"
+            room = max(4, min(6, 64 - len(f"e{uid}_") - len(suffix)))
+            name = f"e{uid}_{secrets.token_hex(max(2, room // 2))[:room]}{suffix}"
+            kwargs = dict(user_id=uid, name=name, title=title, stickers=stickers)
+            params = inspect.signature(cb.ctx.bot.create_new_sticker_set).parameters
+            if "sticker_type" in params:
+                kwargs["sticker_type"] = "custom_emoji"
+            elif "api_kwargs" in params:
+                kwargs["api_kwargs"] = {"sticker_type": "custom_emoji"}
+            try:
+                await cb.ctx.bot.create_new_sticker_set(**kwargs)
+                last_err = None
+                break
+            except BadRequest as e:
+                last_err = e
+                if "name" not in str(e).lower() and "taken" not in str(e).lower() \
+                        and "occupied" not in str(e).lower():
+                    raise
+        if last_err:
+            raise last_err
+        count, verified_type = tiles, "custom_emoji"
+        try:                                                            # verify what Telegram stored
+            pack = await cb.ctx.bot.get_sticker_set(name)
+            count = len(pack.stickers or [])
+            verified_type = getattr(pack, "sticker_type", "") or verified_type
+        except TelegramError as e:
+            log.info("emoji pack verify failed: %s", e)
+        link = f"https://t.me/addemoji/{name}"
+        await db_put(f"emjpacks/{uid}/{secrets.token_hex(3)}",
+                     {"name": name, "title": title, "n": count, "ts": int(time.time()),
+                      "anim": state.get("anim", ""), "font": state.get("font", "")})
+        log.info("premium emoji pack %s created for %s: %s emoji, type=%s",
+                 name, uid, count, verified_type)
+        await cb.ctx.bot.send_message(
+            chat_id, _emj_t(lang, "created", text=esc(title), n=count, link=link),
+            reply_markup=Kb([[Btn(_emj_t(lang, "open_pack"), url=link)],
+                             [Btn(_emj_t(lang, "new_text"), callback_data="emj_new")],
+                             back_row(lang)]))
+    except Exception as e:                                              # noqa: BLE001
+        await report_error(cb.ctx, e, "emj_create")
+        await cb.ctx.bot.send_message(
+            chat_id, _emj_t(lang, "create_fail", err=esc(clip(str(e), 180))),
+            reply_markup=Kb([[Btn(_emj_t(lang, "back_preview"), callback_data="emj_back")],
+                             back_row(lang)]))
+    finally:
+        await release_lock(uid)
+
+
+async def process_emj_text(update: Update, ctx, lang: str, text: str):
+    """The user sent the text → open the styling preview."""
+    msg, uid = update.effective_message, update.effective_user.id
+    if not await gate_message(update, ctx, uid, lang):
+        return
+    text = " ".join((text or "").split())
+    if not text or text.startswith("/") or len(text) > EMJ_MAX_TEXT or extract_url(text):
+        return await msg.reply_text(_emj_t(lang, "bad_text", n=EMJ_MAX_TEXT),
+                                    reply_markup=ForceReply(selective=True))
+    if not importlib.util.find_spec("PIL"):
+        return await msg.reply_text(_emj_t(lang, "no_pillow"))
+    if _RTL_RE.search(text) and text_engine() == "plain":
+        return await msg.reply_text(_emj_t(lang, "no_rtl"))
+    cat = _emj_default_cat(text)
+    state = {"text": text, "cat": cat, "font": EMJ_FONTS[cat][0][0],
+             "color": "pink", "shape": "ticket", "anim": "shine", "tiles": 0}
+    await chat_action(ctx, msg.chat_id, ChatAction.UPLOAD_PHOTO)
+    try:
+        await _emj_send_preview(ctx, msg.chat_id, uid, lang, state)
+    except Exception as e:                                              # noqa: BLE001
+        await report_error(ctx, e, "emj_preview")
+        await msg.reply_text(_emj_t(lang, "create_fail", err=esc(clip(str(e), 180))))
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # 10 · ADMIN TEXT PROMPTS  (state lives in Firebase → works across serverless instances)
 # ══════════════════════════════════════════════════════════════════════════════
@@ -6661,6 +7870,9 @@ async def on_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if fld:
             return await handle_audio_edit(update, ctx, fld, text, lang)
 
+    if private and _is_emj_reply(msg):                   # answer to the "premium emoji text" prompt
+        return await process_emj_text(update, ctx, lang, msg.text or "")
+
     if private and _is_search_reply(msg):                # answer to the "search TikTok" prompt
         q = text.strip()
         if q and not q.startswith("/"):
@@ -6857,7 +8069,7 @@ code{direction:ltr;unicode-bidi:embed;background:#0d1322;border:1px solid var(--
 .foot a{color:var(--acc);text-decoration:none}
 </style></head><body><div class="wrap">
 <div class="hero"><div class="logo">🎬</div><h1>JackTik Bot</h1>
-<div class="sub">TikTok Downloader · Telegram · v27</div>
+<div class="sub">TikTok Downloader · Telegram · v28</div>
 <div class="badge __BADGE__"><span class="dot"></span>__BADGE_TEXT__</div></div>
 __BODY__
 <div class="foot">Made with ♥ by <a href="https://t.me/__DEV__">__DEV_TXT__</a> · <a href="__CH__">Channel</a></div>
