@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v32 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v33 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -13,6 +13,11 @@ What changed in v16 (stage 1)
   • New buttons under every video: 🎞 GIF · 🧩 Sticker · 💬 Comments (top 50 + .txt file).
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
+
+What changed in v33
+  • Premium emoji maker now matches the reference bot's look: flat
+    colours, shape filling the tile, big text, preview banner centred
+    on a white canvas, black rounded default with shine.
 
 What changed in v32
   • Premium emoji animations are tile-safe: Telegram plays each emoji
@@ -6586,7 +6591,7 @@ def _emj_shape_mask(size: tuple, shape: str):
     ss = max(1, h // 100)
     m = Image.new("L", size, 0)
     d = ImageDraw.Draw(m)
-    x0, y0, x1, y1 = 5 * ss, 7 * ss, w - 5 * ss, h - 7 * ss
+    x0, y0, x1, y1 = 3 * ss, 4 * ss, w - 3 * ss, h - 4 * ss
     cx, cy = w / 2, h / 2
     if shape == "ticket":
         d.rounded_rectangle((x0, y0, x1, y1), radius=18 * ss, fill=255)
@@ -6717,7 +6722,10 @@ def _emj_banner(state: dict, raw: bytes, tiles: int, split: bool = False):
     shape = state.get("shape", "ticket")
     mask, filled = _emj_shape_mask((w, h), shape)
     base = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    grad = _emj_gradient((w, h), c1, c2, rainbow=(state.get("color") == "rainbow"))
+    if state.get("color") in ("rainbow", "sunset", "ocean", "fire", "royal"):
+        grad = _emj_gradient((w, h), c1, c2, rainbow=(state.get("color") == "rainbow"))
+    else:                                                               # flat colour, like EmojiTitleBot
+        grad = Image.new("RGBA", (w, h), c2 + (255,))
     if shape == "sticker":                                              # white sticker border
         from PIL import ImageFilter as _IF                              # type: ignore
         white = Image.new("RGBA", (w, h), (255, 255, 255, 255))
@@ -6779,7 +6787,7 @@ def _emj_banner(state: dict, raw: bytes, tiles: int, split: bool = False):
             stroke_fill=text_fill + (255,), **kw)
     ink = canvas.getchannel("A").getbbox()
     layer = canvas.crop(ink) if ink else canvas
-    max_w, max_h = int(w * (1 - 2 * pad)), int(h * 0.68)
+    max_w, max_h = int(w * (1 - 2 * pad)), int(h * 0.72)
     scale = min(max_w / layer.width, max_h / layer.height)
     layer = layer.resize((max(2, int(layer.width * scale)),
                           max(2, int(layer.height * scale))), Image.LANCZOS)
@@ -6946,8 +6954,9 @@ async def _emj_preview_media(state: dict, raw: bytes, tiles: int) -> tuple[bytes
                 150 if tiles <= 4 else 120 if tiles <= 8 else 100)
             with tempfile.TemporaryDirectory() as d:
                 for i, fr in enumerate(frames):
-                    bg = Image.new("RGBA", fr.size, (248, 249, 252, 255))
-                    bg.alpha_composite(fr)
+                    cw, ch = fr.width - fr.width % 2, int(fr.height * 1.9) // 2 * 2
+                    bg = Image.new("RGBA", (cw, ch), (255, 255, 255, 255))
+                    bg.alpha_composite(fr, (0, (ch - fr.height) // 2))
                     bg.convert("RGB").save(os.path.join(d, f"f{i:03d}.png"), "PNG")
                 dst = os.path.join(d, "preview.mp4")
                 proc = await asyncio.create_subprocess_exec(
@@ -7373,7 +7382,7 @@ async def process_emj_text(update: Update, ctx, lang: str, text: str):
         return await msg.reply_text(_emj_t(lang, "no_rtl"))
     cat = _emj_default_cat(text)
     state = {"text": text, "cat": cat, "font": EMJ_FONTS[cat][0][0],
-             "color": "pink", "shape": "ticket", "anim": "shine", "tiles": 0}
+             "color": "black", "shape": "round", "anim": "shine", "tiles": 0}
     await chat_action(ctx, msg.chat_id, ChatAction.UPLOAD_PHOTO)
     try:
         await _emj_send_preview(ctx, msg.chat_id, uid, lang, state)
@@ -8230,7 +8239,7 @@ code{direction:ltr;unicode-bidi:embed;background:#0d1322;border:1px solid var(--
 .foot a{color:var(--acc);text-decoration:none}
 </style></head><body><div class="wrap">
 <div class="hero"><div class="logo">🎬</div><h1>JackTik Bot</h1>
-<div class="sub">TikTok Downloader · Telegram · v32</div>
+<div class="sub">TikTok Downloader · Telegram · v33</div>
 <div class="badge __BADGE__"><span class="dot"></span>__BADGE_TEXT__</div></div>
 __BODY__
 <div class="foot">Made with ♥ by <a href="https://t.me/__DEV__">__DEV_TXT__</a> · <a href="__CH__">Channel</a></div>
