@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v28.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v28.1 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -13,6 +13,9 @@ What changed in v16 (stage 1)
   • New buttons under every video: 🎞 GIF · 🧩 Sticker · 💬 Comments (top 50 + .txt file).
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
+
+What changed in v28.1
+  • Fixed the premium-emoji text prompt reply detection.
 
 What changed in v28
   • New section: 💎 Premium emoji maker. Send a text and style it like the
@@ -6440,10 +6443,11 @@ def _emj_default_cat(text: str) -> str:
     return "en"
 
 
-def _emj_is_reply(msg) -> bool:
+def _is_emj_reply(msg) -> bool:
     """True when the user is answering the 'send your text' prompt."""
     r = getattr(msg, "reply_to_message", None)
-    if not r or not r.from_user or not r.from_user.is_bot or not r.text:
+    sender = getattr(r, "from_user", None) if r else None
+    if not r or not sender or not getattr(sender, "is_bot", False) or not getattr(r, "text", None):
         return False
     heads = {plain(tx(l, "emj_ask")).split("\n")[0].strip() for l in L}
     return r.text.split("\n")[0].strip() in heads
@@ -8069,7 +8073,7 @@ code{direction:ltr;unicode-bidi:embed;background:#0d1322;border:1px solid var(--
 .foot a{color:var(--acc);text-decoration:none}
 </style></head><body><div class="wrap">
 <div class="hero"><div class="logo">🎬</div><h1>JackTik Bot</h1>
-<div class="sub">TikTok Downloader · Telegram · v28</div>
+<div class="sub">TikTok Downloader · Telegram · v28.1</div>
 <div class="badge __BADGE__"><span class="dot"></span>__BADGE_TEXT__</div></div>
 __BODY__
 <div class="foot">Made with ♥ by <a href="https://t.me/__DEV__">__DEV_TXT__</a> · <a href="__CH__">Channel</a></div>
