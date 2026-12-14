@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v30 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v32 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -13,6 +13,17 @@ What changed in v16 (stage 1)
   • New buttons under every video: 🎞 GIF · 🧩 Sticker · 💬 Comments (top 50 + .txt file).
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
+
+What changed in v32
+  • Premium emoji animations are tile-safe: Telegram plays each emoji
+    on its own clock, so the shape never moves, text movement is tiny,
+    and shine/particles repeat inside every tile — neighbouring emoji
+    always look right together however Telegram offsets them.
+
+What changed in v31
+  • Premium emoji preview is now an MP4, so Telegram really edits it
+    in place on every style change (a GIF edit was refused and the
+    preview looked frozen while the caption changed).
 
 What changed in v30
   • Premium emoji text is now big and fills the banner; the template
@@ -6818,7 +6829,15 @@ def _emj_particles(frame, kind: str, phase: float, seed_text: str):
 
 
 def _emj_frames(state: dict, raw: bytes, tiles: int, tile_px: int) -> list:
-    """Animated frames of the whole banner (tiles stay in sync when sliced)."""
+    """Animated frames, TILE-SAFE by design.
+
+    Telegram plays every custom emoji on its own clock, so neighbouring
+    tiles are never in the same phase.  Anything that must line up across a
+    tile seam (a shine band sweeping the whole banner, the shape bouncing)
+    therefore looks broken.  Here the shape never moves, text movement is
+    tiny, and shine/particles repeat inside every single tile — so the
+    result looks right no matter how Telegram offsets the tiles.
+    """
     from PIL import Image, ImageDraw, ImageFilter                       # type: ignore
     shape_img, text_img = _emj_banner(state, raw, tiles, split=True)
     w, h = tiles * tile_px, tile_px
@@ -6836,80 +6855,66 @@ def _emj_frames(state: dict, raw: bytes, tiles: int, tile_px: int) -> list:
         img, dx, dy = text_base, 0, 0
         if anim in ("pulse", "heartbeat", "jelly", "flip"):
             if anim == "pulse":
-                fx = fy = 1 + 0.055 * s
+                fx = fy = 1 + 0.022 * s
             elif anim == "heartbeat":
                 beat = max(0.0, math.sin(phase * 2)) ** 3
-                fx = fy = 1 + 0.09 * beat
+                fx = fy = 1 + 0.03 * beat
             elif anim == "jelly":
-                fx, fy = 1 + 0.07 * s, 1 - 0.07 * s
-            else:                                                       # flip around the vertical axis
-                fx, fy = max(0.06, abs(math.cos(phase))), 1.0
+                fx, fy = 1 + 0.025 * s, 1 - 0.025 * s
+            else:                                                       # gentle squeeze, never a flip
+                fx, fy = 1 - 0.05 * (0.5 + 0.5 * s), 1.0
             nw, nh = max(2, int(w * fx)), max(2, int(h * fy))
             img = text_base.resize((nw, nh), Image.LANCZOS)
-            if anim == "flip" and math.cos(phase) < 0:
-                img = img.transpose(Image.FLIP_LEFT_RIGHT)
             dx, dy = (w - nw) // 2, (h - nh) // 2
         elif anim in ("swing", "shake"):
-            angle = 3.2 * s if anim == "swing" else 1.6 * math.sin(phase * 4)
+            angle = 1.1 * s if anim == "swing" else 0.6 * math.sin(phase * 4)
             img = text_base.rotate(angle, resample=Image.BICUBIC, expand=False)
             if anim == "shake":
-                dx = int(3 * math.sin(phase * 6) * h / 150)
+                dx = int(1.5 * math.sin(phase * 6) * h / 150)
         elif anim == "wave":
             img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
             strip = max(4, w // 60)
             for x in range(0, w, strip):
-                off = int(0.055 * h * math.sin(phase + x / max(1, w) * math.pi * 3))
+                off = int(0.02 * h * math.sin(phase + x / max(1, w) * math.pi * 3))
                 img.paste(text_base.crop((x, 0, min(w, x + strip), h)), (x, off))
         elif anim == "bounce":
-            dy = -int(abs(math.sin(phase)) * 0.09 * h)
+            dy = -int(abs(math.sin(phase)) * 0.035 * h)
         elif anim == "float":
-            dy = int(s * 0.06 * h)
-            dx = int(math.cos(phase) * 0.012 * w)
+            dy = int(s * 0.025 * h)
         elif anim == "slide":
-            dx = int(s * 0.035 * w)
+            dx = int(s * 0.008 * w)
         frame = base.copy()
-        if anim == "glow":
+        if anim in ("glow", "fade", "reveal"):
             glow = text_base.filter(ImageFilter.GaussianBlur(max(3, h // 22)))
-            alpha = glow.getchannel("A").point(lambda v: int(v * (0.35 + 0.4 * abs(s))))
+            alpha = glow.getchannel("A").point(lambda v: int(v * (0.3 + 0.45 * abs(s))))
             glow.putalpha(alpha)
             frame.alpha_composite(glow)
         frame.alpha_composite(img, (dx, dy))
-        if anim == "rainbow":
+        if anim == "rainbow":                                           # gentle hue breathing
             hsv = frame.convert("HSV")
             hh, sat, val = hsv.split()
-            shift = int(255 * i / EMJ_FRAMES)
+            shift = int(14 * s)
             hh = hh.point(lambda v, sh=shift: (v + sh) % 256)
             frame = Image.merge("HSV", (hh, sat, val)).convert("RGBA")
             frame.putalpha(whole.getchannel("A"))
-        elif anim == "shine":
+        elif anim == "shine":                                           # one band inside EVERY tile
             band = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-            bx = -0.25 * w + 1.5 * w * i / EMJ_FRAMES
-            ImageDraw.Draw(band).polygon(
-                [(bx, h), (bx + 0.16 * w, 0), (bx + 0.30 * w, 0), (bx + 0.14 * w, h)],
-                fill=(255, 255, 255, 105))
+            bd = ImageDraw.Draw(band)
+            bx = -0.45 * tile_px + 1.9 * tile_px * i / EMJ_FRAMES
+            for t in range(tiles):
+                x = t * tile_px + bx
+                bd.polygon([(x, h), (x + 0.34 * tile_px, 0),
+                            (x + 0.58 * tile_px, 0), (x + 0.24 * tile_px, h)],
+                           fill=(255, 255, 255, 95))
             band.putalpha(Image.composite(band.getchannel("A"),
                                           Image.new("L", (w, h), 0),
                                           base.getchannel("A")))
             frame.alpha_composite(band)
         elif anim in ("sparkle", "confetti", "hearts", "stars"):
-            frame = _emj_particles(frame, anim, phase, state.get("text", ""))
-        elif anim == "reveal":
-            t = i / EMJ_FRAMES
-            frac = min(1.0, t / 0.62) if t < 0.82 else max(0.0, 1 - (t - 0.82) / 0.18)
-            mask = Image.new("L", (w, h), 0)
-            ImageDraw.Draw(mask).rectangle((0, 0, int(w * frac), h), fill=255)
-            shown = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-            shown.paste(img, (dx, dy))
-            shown.putalpha(Image.composite(shown.getchannel("A"),
-                                           Image.new("L", (w, h), 0), mask))
-            frame = base.copy()
-            frame.alpha_composite(shown)
-        elif anim == "fade":
-            a = 0.35 + 0.65 * (0.5 + 0.5 * s)
-            faded = img.copy()
-            faded.putalpha(faded.getchannel("A").point(lambda v, f=a: int(v * f)))
-            frame = base.copy()
-            frame.alpha_composite(faded, (dx, dy))
+            tile = Image.new("RGBA", (tile_px, h), (0, 0, 0, 0))
+            tile = _emj_particles(tile, anim, phase, state.get("text", ""))
+            for t in range(tiles):
+                frame.alpha_composite(tile, (t * tile_px, 0))
         frames.append(frame)
     return frames
 
@@ -6927,6 +6932,39 @@ def _emj_preview_gif(state: dict, raw: bytes, tiles: int) -> bytes:
     out[0].save(buf, "GIF", save_all=True, append_images=out[1:],
                 duration=83, loop=0, disposal=2)
     return buf.getvalue()
+
+
+async def _emj_preview_media(state: dict, raw: bytes, tiles: int) -> tuple[bytes, str]:
+    """Preview as MP4 — Telegram edits an animation message in place only
+    with a real video file; a GIF edit is refused and the preview freezes."""
+    exe = ffmpeg_path()
+    if exe:
+        try:
+            from PIL import Image                                       # type: ignore
+            frames = await asyncio.to_thread(
+                _emj_frames, state, raw, tiles,
+                150 if tiles <= 4 else 120 if tiles <= 8 else 100)
+            with tempfile.TemporaryDirectory() as d:
+                for i, fr in enumerate(frames):
+                    bg = Image.new("RGBA", fr.size, (248, 249, 252, 255))
+                    bg.alpha_composite(fr)
+                    bg.convert("RGB").save(os.path.join(d, f"f{i:03d}.png"), "PNG")
+                dst = os.path.join(d, "preview.mp4")
+                proc = await asyncio.create_subprocess_exec(
+                    exe, "-y", "-v", "error", "-framerate", "12",
+                    "-i", os.path.join(d, "f%03d.png"), "-an",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "21",
+                    "-preset", "veryfast", "-movflags", "+faststart", dst,
+                    stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+                _out, err = await asyncio.wait_for(proc.communicate(), 30)
+                if proc.returncode == 0 and os.path.exists(dst):
+                    with open(dst, "rb") as f:
+                        return f.read(), "preview.mp4"
+                log.info("emoji preview mp4 failed: %s", (err or b"")[-200:])
+        except Exception as e:                                          # noqa: BLE001
+            log.info("emoji preview mp4 error: %s", e)
+    gif = await asyncio.to_thread(_emj_preview_gif, state, raw, tiles)
+    return gif, "preview.gif"
 
 
 async def _emj_tile_webm(frames: list) -> bytes | None:
@@ -7072,9 +7110,9 @@ async def _emj_send_preview(ctx, chat_id: int, uid: int, lang: str, state: dict)
     raw = await _emj_state_font(state)
     if not state.get("tiles"):
         state["tiles"] = await asyncio.to_thread(_emj_auto_tiles, state["text"], raw)
-    gif = await asyncio.to_thread(_emj_preview_gif, state, raw, int(state["tiles"]))
+    media, fname = await _emj_preview_media(state, raw, int(state["tiles"]))
     msg = await ctx.bot.send_animation(
-        chat_id, InputFile(gif, filename="preview.gif"),
+        chat_id, InputFile(media, filename=fname),
         caption=_emj_caption(lang, state), reply_markup=_emj_kb(lang, state), **_UP)
     state["chat"], state["mid"] = chat_id, msg.message_id
     await _emj_save(uid, state)
@@ -7086,7 +7124,7 @@ async def _emj_refresh(cb: "CB", state: dict) -> None:
     raw = await _emj_state_font(state)
     if not state.get("tiles"):
         state["tiles"] = await asyncio.to_thread(_emj_auto_tiles, state["text"], raw)
-    gif = await asyncio.to_thread(_emj_preview_gif, state, raw, int(state["tiles"]))
+    media, fname = await _emj_preview_media(state, raw, int(state["tiles"]))
     await _emj_save(cb.uid, state)
     from telegram import InputMediaAnimation                            # type: ignore
     chat_id, mid = cb.q.message.chat_id, cb.q.message.message_id
@@ -7094,7 +7132,7 @@ async def _emj_refresh(cb: "CB", state: dict) -> None:
     try:
         await cb.ctx.bot.edit_message_media(
             chat_id=chat_id, message_id=mid,
-            media=InputMediaAnimation(InputFile(gif, filename="preview.gif"),
+            media=InputMediaAnimation(InputFile(media, filename=fname),
                                       caption=caption, parse_mode=ParseMode.HTML),
             reply_markup=kb, **_UP)
         return
@@ -7107,7 +7145,7 @@ async def _emj_refresh(cb: "CB", state: dict) -> None:
     try:                                                                # plain caption + plain buttons
         await cb.ctx.bot.edit_message_media(
             chat_id=chat_id, message_id=mid,
-            media=InputMediaAnimation(InputFile(gif, filename="preview.gif"),
+            media=InputMediaAnimation(InputFile(media, filename=fname),
                                       caption=plain(caption)),
             reply_markup=_strip_markup(kb), **_UP)
         return
@@ -7120,6 +7158,7 @@ async def _emj_refresh(cb: "CB", state: dict) -> None:
             chat_id=chat_id, message_id=mid, caption=caption, reply_markup=kb)
     except TelegramError:
         pass
+    await cb.answer("⚠️ پێشبینینەکە نوێ نەبووەوە، دووبارە دابگرە", True)
 
 
 async def _emj_show_list(cb: "CB", kind: str, state: dict, page: int = 0, cat: str | None = None) -> None:
@@ -8191,7 +8230,7 @@ code{direction:ltr;unicode-bidi:embed;background:#0d1322;border:1px solid var(--
 .foot a{color:var(--acc);text-decoration:none}
 </style></head><body><div class="wrap">
 <div class="hero"><div class="logo">🎬</div><h1>JackTik Bot</h1>
-<div class="sub">TikTok Downloader · Telegram · v30</div>
+<div class="sub">TikTok Downloader · Telegram · v32</div>
 <div class="badge __BADGE__"><span class="dot"></span>__BADGE_TEXT__</div></div>
 __BODY__
 <div class="foot">Made with ♥ by <a href="https://t.me/__DEV__">__DEV_TXT__</a> · <a href="__CH__">Channel</a></div>
