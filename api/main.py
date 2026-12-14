@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v28.1 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v30 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -13,6 +13,17 @@ What changed in v16 (stage 1)
   • New buttons under every video: 🎞 GIF · 🧩 Sticker · 💬 Comments (top 50 + .txt file).
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
+
+What changed in v30
+  • Premium emoji text is now big and fills the banner; the template
+    shape stays perfectly still and only the text moves inside it, so
+    the emoji tiles always line up with each other in Telegram.
+
+What changed in v29
+  • Premium emoji preview now edits the SAME message on every change
+    (never sends a new one), flood-control is answered calmly instead of
+    an error, softer colours, sharper preview, and 6 new templates:
+    glass, neon, sticker, bubble, double line and golden (25 total).
 
 What changed in v28.1
   • Fixed the premium-emoji text prompt reply detection.
@@ -6211,7 +6222,8 @@ EMJ_COLORS = [
     ("royal",   "👑", (40, 40, 140),   (110, 0, 160),   (255, 220, 120), (70, 40, 170)),
     ("fire",    "🔥", (255, 200, 0),   (230, 40, 0),    (255, 255, 255), (230, 80, 0)),
 ]
-EMJ_SHAPES = ("ticket", "pill", "round", "square", "oval", "ribbon", "diamond",
+EMJ_SHAPES = ("ticket", "pill", "round", "glass", "neon", "sticker", "bubble",
+              "double", "gold", "square", "oval", "ribbon", "diamond",
               "hex", "slant", "wave", "cloud", "burst", "arch", "shield",
               "tag", "badge", "outline", "frame", "plain")
 EMJ_ANIMS = ("shine", "pulse", "bounce", "float", "wave", "swing", "shake",
@@ -6252,6 +6264,9 @@ EMJ_T = {
                     "لینکەکە بکەرەوە و <b>Add Emoji</b> دابگرە، ئینجا لە هەموو چاتێکدا بەکاری بهێنە 😍🔥"),
         "open_pack": "💎 کردنەوەی پاکێجەکە",
         "create_fail": "❌ نەتوانرا پاکێجەکە دروست بکرێت.\n<code>{err}</code>\nدووبارە هەوڵبدەرەوە.",
+        "flood": "⏳ کەمێک خاوتر، {n} چرکە چاوەڕێ بکە و دووبارە دابگرە",
+        "flood": "⏳ A little slower please, wait {n} seconds and tap again",
+        "flood": "⏳ أبطأ قليلًا، انتظر {n} ثانية واضغط مجددًا",
         "busy": "⏳ کەمێک چاوەڕێ بکە، ئیشێکی تر لە ئارادایە.",
         "color_names": {"pink": "پەمەیی", "red": "سوور", "purple": "مۆر", "blue": "شین",
                         "cyan": "ئاسمانی", "green": "سەوز", "gold": "زێڕین", "orange": "پرتەقاڵی",
@@ -6264,7 +6279,9 @@ EMJ_T = {
                         "wave": "〰️ شەپۆل", "cloud": "☁️ هەور", "burst": "💥 تەقینەوە",
                         "arch": "🌈 کەوان", "shield": "🛡 قەڵغان", "tag": "🏷 تاگ",
                         "badge": "🏅 مەدالیا", "outline": "🔲 تەنیا چوارچێوە",
-                        "frame": "🖼 دوو چوارچێوە", "plain": "✍️ تەنیا دەق"},
+                        "frame": "🖼 دوو چوارچێوە", "plain": "✍️ تەنیا دەق", "glass": "🫧 شووشەیی",
+                        "neon": "💡 نیۆن", "sticker": "🤍 ستیکەر", "bubble": "💬 بڵق",
+                        "double": "🎀 دوو هێڵ", "gold": "👑 زێڕین"},
         "anim_names": {"shine": "✨ بریقەدان", "pulse": "💓 لێدان", "bounce": "🏀 بازدان",
                        "float": "🎈 هەڵفڕین", "wave": "🌊 شەپۆل", "swing": "🎠 هەڵواسین",
                        "shake": "📳 لەرزین", "jelly": "🍮 جێڵی", "heartbeat": "❤️ دڵ لێدان",
@@ -6318,7 +6335,9 @@ EMJ_T = {
                         "wave": "〰️ Wave", "cloud": "☁️ Cloud", "burst": "💥 Burst",
                         "arch": "🌈 Arch", "shield": "🛡 Shield", "tag": "🏷 Tag",
                         "badge": "🏅 Badge", "outline": "🔲 Outline only",
-                        "frame": "🖼 Double frame", "plain": "✍️ Text only"},
+                        "frame": "🖼 Double frame", "plain": "✍️ Text only", "glass": "🫧 Glass",
+                        "neon": "💡 Neon", "sticker": "🤍 Sticker", "bubble": "💬 Bubble",
+                        "double": "🎀 Double line", "gold": "👑 Golden"},
         "anim_names": {"shine": "✨ Shine", "pulse": "💓 Pulse", "bounce": "🏀 Bounce",
                        "float": "🎈 Float", "wave": "🌊 Wave", "swing": "🎠 Swing",
                        "shake": "📳 Shake", "jelly": "🍮 Jelly", "heartbeat": "❤️ Heartbeat",
@@ -6372,7 +6391,9 @@ EMJ_T = {
                         "wave": "〰️ موجة", "cloud": "☁️ سحابة", "burst": "💥 انفجار",
                         "arch": "🌈 قوس", "shield": "🛡 درع", "tag": "🏷 بطاقة",
                         "badge": "🏅 وسام", "outline": "🔲 إطار فقط",
-                        "frame": "🖼 إطار مزدوج", "plain": "✍️ نص فقط"},
+                        "frame": "🖼 إطار مزدوج", "plain": "✍️ نص فقط", "glass": "🫧 زجاجي",
+                        "neon": "💡 نيون", "sticker": "🤍 ملصق", "bubble": "💬 فقاعة",
+                        "double": "🎀 خطان", "gold": "👑 ذهبي"},
         "anim_names": {"shine": "✨ لمعان", "pulse": "💓 نبض", "bounce": "🏀 قفز",
                        "float": "🎈 طفو", "wave": "🌊 موجة", "swing": "🎠 تأرجح",
                        "shake": "📳 اهتزاز", "jelly": "🍮 جيلي", "heartbeat": "❤️ نبض القلب",
@@ -6531,8 +6552,12 @@ def _emj_gradient(size: tuple, c1: tuple, c2: tuple, rainbow: bool = False):
     from PIL import Image                                               # type: ignore
     w, h = size
     strip = Image.new("RGB", (256, 1))
-    stops = [(255, 0, 90), (255, 140, 0), (255, 220, 0), (0, 210, 90),
-             (0, 170, 255), (150, 60, 255), (255, 0, 90)] if rainbow else [c1, c2]
+    if rainbow:                                                         # soft pastel spectrum
+        stops = [(255, 150, 170), (255, 195, 140), (255, 235, 160), (170, 235, 190),
+                 (150, 210, 255), (205, 180, 255), (255, 150, 170)]
+    else:                                                               # soften both ends
+        stops = [tuple(int(v + (255 - v) * 0.16) for v in c1),
+                 tuple(int(v * 0.92) for v in c2)]
     px = []
     for x in range(256):
         t = x / 255 * (len(stops) - 1)
@@ -6621,6 +6646,14 @@ def _emj_shape_mask(size: tuple, shape: str):
         r = (y1 - y0) // 2
         d.ellipse((x0, cy - r, x0 + 2 * r, cy + r), fill=255)
         d.ellipse((x1 - 2 * r, cy - r, x1, cy + r), fill=255)
+    elif shape in ("glass", "sticker"):
+        d.rounded_rectangle((x0, y0, x1, y1), radius=(y1 - y0) // 2, fill=255)
+    elif shape in ("neon", "double", "gold"):
+        d.rounded_rectangle((x0, y0, x1, y1), radius=24 * ss, fill=255)
+    elif shape == "bubble":
+        d.rounded_rectangle((x0, y0, x1, y1 - 14 * ss), radius=26 * ss, fill=255)
+        d.polygon([(cx - 16 * ss, y1 - 16 * ss), (cx + 20 * ss, y1 - 16 * ss),
+                   (cx - 4 * ss, y1)], fill=255)
     elif shape in ("outline", "frame"):
         d.rounded_rectangle((x0, y0, x1, y1), radius=20 * ss, outline=255, width=7 * ss)
         if shape == "frame":
@@ -6665,7 +6698,7 @@ def _emj_auto_tiles(text: str, raw: bytes) -> int:
     return max(floor, min(EMJ_MAX_TILES, math.ceil((box[2] - box[0] + 52) / 100)))
 
 
-def _emj_banner(state: dict, raw: bytes, tiles: int):
+def _emj_banner(state: dict, raw: bytes, tiles: int, split: bool = False):
     """The styled banner at 3× (300 px tall), before animation/slicing."""
     from PIL import Image, ImageDraw, ImageFilter                       # type: ignore
     ss, w, h = 3, tiles * 300, 300
@@ -6674,12 +6707,29 @@ def _emj_banner(state: dict, raw: bytes, tiles: int):
     mask, filled = _emj_shape_mask((w, h), shape)
     base = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     grad = _emj_gradient((w, h), c1, c2, rainbow=(state.get("color") == "rainbow"))
-    if filled or shape in ("outline", "frame"):
+    if shape == "sticker":                                              # white sticker border
+        from PIL import ImageFilter as _IF                              # type: ignore
+        white = Image.new("RGBA", (w, h), (255, 255, 255, 255))
+        base.paste(white, (0, 0), mask)
+        inner = mask.filter(_IF.MinFilter(13))
+        base.paste(grad, (0, 0), inner)
+        mask = inner
+    elif shape == "glass":                                              # frosted glass
+        tint = grad.copy()
+        tint.putalpha(mask.point(lambda v: v * 70 // 255))
+        base.alpha_composite(tint)
+        sheen = Image.new("RGBA", (w, h), (255, 255, 255, 46))
+        sheen.putalpha(mask.point(lambda v: v // 3))
+        base.alpha_composite(sheen)
+    elif shape == "neon":                                               # dark + glowing rim
+        dark = Image.new("RGBA", (w, h), (16, 16, 28, 255))
+        base.paste(dark, (0, 0), mask)
+    elif filled or shape in ("outline", "frame", "double", "gold"):
         base.paste(grad, (0, 0), mask)
         # soft gloss across the top + a darker rim, like the reference bot
         gloss = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         ImageDraw.Draw(gloss).ellipse((-w * 0.1, -h * 0.95, w * 1.1, h * 0.42),
-                                      fill=(255, 255, 255, 52))
+                                      fill=(255, 255, 255, 34))
         gloss.putalpha(Image.composite(gloss.getchannel("A"),
                                        Image.new("L", (w, h), 0), mask))
         base.alpha_composite(gloss)
@@ -6688,22 +6738,47 @@ def _emj_banner(state: dict, raw: bytes, tiles: int):
         from PIL import ImageChops                                      # type: ignore
         rim.putalpha(ImageChops.subtract(edge, mask).point(lambda v: v // 3))
         base.alpha_composite(rim)
-    # text
+        if shape in ("neon", "double", "gold"):                         # inner accent line
+            line_col = (255, 215, 120, 255) if shape == "gold" else accent + (255,)
+            ImageDraw.Draw(base).rounded_rectangle(
+                (14, 21, w - 14, h - 21), radius=18 * 3, outline=line_col, width=4 if shape != "neon" else 6)
+            if shape == "double":
+                ImageDraw.Draw(base).rounded_rectangle(
+                    (26, 33, w - 26, h - 33), radius=14 * 3, outline=(255, 255, 255, 190), width=3)
+    # text — rendered big, cropped to its real ink, then scaled to fill the
+    # banner (font metrics alone made the text look small on the phone)
     engine = text_engine()
     text = state.get("text", "")
-    d = ImageDraw.Draw(base)
     pad = {"diamond": 0.30, "oval": 0.16, "burst": 0.13, "tag": 0.10,
-           "ribbon": 0.11, "hex": 0.10, "slant": 0.11}.get(shape, 0.055)
-    shaped, kw, (font, stroke, box) = _emj_fit_font(
-        d, text, raw, int(w * (1 - 2 * pad)), int(h * 0.72), engine)
-    tw, th = box[2] - box[0], box[3] - box[1]
-    x, y = (w - tw) / 2 - box[0], (h - th) / 2 - box[1]
-    text_fill = fg if filled else accent
-    shadow = (0, 0, 0, 110) if filled else accent + (90,)
-    d.text((x, y + 3 * ss), shaped, font=font, fill=shadow, stroke_width=stroke,
-           stroke_fill=shadow, **kw)
-    d.text((x, y), shaped, font=font, fill=text_fill + (255,), stroke_width=stroke,
-           stroke_fill=text_fill + (255,), **kw)
+           "ribbon": 0.11, "hex": 0.10, "slant": 0.11}.get(shape, 0.04)
+    shaped, kw = _shape(text, engine)
+    text_fill = accent if shape in ("glass", "neon") else (fg if filled else accent)
+    if shape == "neon":
+        text_fill = tuple(min(255, int(v * 1.35) + 40) for v in accent)
+    shadow = (0, 0, 0, 80) if filled else accent + (80,)
+    big = _font(240, engine, raw)
+    stroke = 10
+    canvas = Image.new("RGBA", (max(600, len(text) * 300 + 240), 460), (0, 0, 0, 0))
+    cd = ImageDraw.Draw(canvas)
+    box = cd.textbbox((0, 0), shaped, font=big, stroke_width=stroke, **kw)
+    ox, oy = 60 - box[0], 80 - box[1]
+    cd.text((ox, oy + 9), shaped, font=big, fill=shadow, stroke_width=stroke,
+            stroke_fill=shadow, **kw)
+    cd.text((ox, oy), shaped, font=big, fill=text_fill + (255,), stroke_width=stroke,
+            stroke_fill=text_fill + (255,), **kw)
+    ink = canvas.getchannel("A").getbbox()
+    layer = canvas.crop(ink) if ink else canvas
+    max_w, max_h = int(w * (1 - 2 * pad)), int(h * 0.68)
+    scale = min(max_w / layer.width, max_h / layer.height)
+    layer = layer.resize((max(2, int(layer.width * scale)),
+                          max(2, int(layer.height * scale))), Image.LANCZOS)
+    text_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    cy = h / 2 - (14 * ss if shape == "bubble" else 0)
+    text_layer.alpha_composite(layer, (int((w - layer.width) / 2),
+                                       int(cy - layer.height / 2)))
+    if split:
+        return base, text_layer
+    base.alpha_composite(text_layer)
     return base
 
 
@@ -6745,17 +6820,20 @@ def _emj_particles(frame, kind: str, phase: float, seed_text: str):
 def _emj_frames(state: dict, raw: bytes, tiles: int, tile_px: int) -> list:
     """Animated frames of the whole banner (tiles stay in sync when sliced)."""
     from PIL import Image, ImageDraw, ImageFilter                       # type: ignore
-    banner = _emj_banner(state, raw, tiles)
+    shape_img, text_img = _emj_banner(state, raw, tiles, split=True)
     w, h = tiles * tile_px, tile_px
-    base = banner.resize((w, h), Image.LANCZOS)
+    base = shape_img.resize((w, h), Image.LANCZOS)
+    text_base = text_img.resize((w, h), Image.LANCZOS)
+    whole = base.copy()
+    whole.alpha_composite(text_base)
     anim = state.get("anim", "shine")
     if anim == "none":
-        return [base]
+        return [whole]
     frames = []
     for i in range(EMJ_FRAMES):
         phase = 2 * math.pi * i / EMJ_FRAMES
         s = math.sin(phase)
-        img, dx, dy = base, 0, 0
+        img, dx, dy = text_base, 0, 0
         if anim in ("pulse", "heartbeat", "jelly", "flip"):
             if anim == "pulse":
                 fx = fy = 1 + 0.055 * s
@@ -6767,13 +6845,13 @@ def _emj_frames(state: dict, raw: bytes, tiles: int, tile_px: int) -> list:
             else:                                                       # flip around the vertical axis
                 fx, fy = max(0.06, abs(math.cos(phase))), 1.0
             nw, nh = max(2, int(w * fx)), max(2, int(h * fy))
-            img = base.resize((nw, nh), Image.LANCZOS)
+            img = text_base.resize((nw, nh), Image.LANCZOS)
             if anim == "flip" and math.cos(phase) < 0:
                 img = img.transpose(Image.FLIP_LEFT_RIGHT)
             dx, dy = (w - nw) // 2, (h - nh) // 2
         elif anim in ("swing", "shake"):
             angle = 3.2 * s if anim == "swing" else 1.6 * math.sin(phase * 4)
-            img = base.rotate(angle, resample=Image.BICUBIC, expand=False)
+            img = text_base.rotate(angle, resample=Image.BICUBIC, expand=False)
             if anim == "shake":
                 dx = int(3 * math.sin(phase * 6) * h / 150)
         elif anim == "wave":
@@ -6781,17 +6859,17 @@ def _emj_frames(state: dict, raw: bytes, tiles: int, tile_px: int) -> list:
             strip = max(4, w // 60)
             for x in range(0, w, strip):
                 off = int(0.055 * h * math.sin(phase + x / max(1, w) * math.pi * 3))
-                img.paste(base.crop((x, 0, min(w, x + strip), h)), (x, off))
+                img.paste(text_base.crop((x, 0, min(w, x + strip), h)), (x, off))
         elif anim == "bounce":
-            dy = -int(abs(math.sin(phase)) * 0.13 * h)
+            dy = -int(abs(math.sin(phase)) * 0.09 * h)
         elif anim == "float":
             dy = int(s * 0.06 * h)
             dx = int(math.cos(phase) * 0.012 * w)
         elif anim == "slide":
             dx = int(s * 0.035 * w)
-        frame = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        frame = base.copy()
         if anim == "glow":
-            glow = base.filter(ImageFilter.GaussianBlur(max(3, h // 22)))
+            glow = text_base.filter(ImageFilter.GaussianBlur(max(3, h // 22)))
             alpha = glow.getchannel("A").point(lambda v: int(v * (0.35 + 0.4 * abs(s))))
             glow.putalpha(alpha)
             frame.alpha_composite(glow)
@@ -6802,7 +6880,7 @@ def _emj_frames(state: dict, raw: bytes, tiles: int, tile_px: int) -> list:
             shift = int(255 * i / EMJ_FRAMES)
             hh = hh.point(lambda v, sh=shift: (v + sh) % 256)
             frame = Image.merge("HSV", (hh, sat, val)).convert("RGBA")
-            frame.putalpha(img.getchannel("A") if img.size == (w, h) else base.getchannel("A"))
+            frame.putalpha(whole.getchannel("A"))
         elif anim == "shine":
             band = Image.new("RGBA", (w, h), (0, 0, 0, 0))
             bx = -0.25 * w + 1.5 * w * i / EMJ_FRAMES
@@ -6820,11 +6898,18 @@ def _emj_frames(state: dict, raw: bytes, tiles: int, tile_px: int) -> list:
             frac = min(1.0, t / 0.62) if t < 0.82 else max(0.0, 1 - (t - 0.82) / 0.18)
             mask = Image.new("L", (w, h), 0)
             ImageDraw.Draw(mask).rectangle((0, 0, int(w * frac), h), fill=255)
-            frame.putalpha(Image.composite(frame.getchannel("A"),
+            shown = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            shown.paste(img, (dx, dy))
+            shown.putalpha(Image.composite(shown.getchannel("A"),
                                            Image.new("L", (w, h), 0), mask))
+            frame = base.copy()
+            frame.alpha_composite(shown)
         elif anim == "fade":
             a = 0.35 + 0.65 * (0.5 + 0.5 * s)
-            frame.putalpha(frame.getchannel("A").point(lambda v, f=a: int(v * f)))
+            faded = img.copy()
+            faded.putalpha(faded.getchannel("A").point(lambda v, f=a: int(v * f)))
+            frame = base.copy()
+            frame.alpha_composite(faded, (dx, dy))
         frames.append(frame)
     return frames
 
@@ -6837,10 +6922,10 @@ def _emj_preview_gif(state: dict, raw: bytes, tiles: int) -> bytes:
     for fr in frames:
         bg = Image.new("RGBA", fr.size, (248, 249, 252, 255))
         bg.alpha_composite(fr)
-        out.append(bg.convert("P", palette=Image.ADAPTIVE, colors=192))
+        out.append(bg.convert("P", palette=Image.ADAPTIVE, colors=256))
     buf = io.BytesIO()
     out[0].save(buf, "GIF", save_all=True, append_images=out[1:],
-                duration=83, loop=0, optimize=True)
+                duration=83, loop=0, disposal=2)
     return buf.getvalue()
 
 
@@ -6997,31 +7082,57 @@ async def _emj_send_preview(ctx, chat_id: int, uid: int, lang: str, state: dict)
 
 
 async def _emj_refresh(cb: "CB", state: dict) -> None:
-    """Re-render the preview in place (new animation + caption + buttons)."""
+    """Re-render the preview IN THE SAME message (never a new message)."""
     raw = await _emj_state_font(state)
     if not state.get("tiles"):
         state["tiles"] = await asyncio.to_thread(_emj_auto_tiles, state["text"], raw)
     gif = await asyncio.to_thread(_emj_preview_gif, state, raw, int(state["tiles"]))
     await _emj_save(cb.uid, state)
+    from telegram import InputMediaAnimation                            # type: ignore
+    chat_id, mid = cb.q.message.chat_id, cb.q.message.message_id
+    caption, kb = _emj_caption(cb.lang, state), _emj_kb(cb.lang, state)
     try:
-        from telegram import InputMediaAnimation                        # type: ignore
-        await cb.q.message.edit_media(
-            media=InputMediaAnimation(media=InputFile(gif, filename="preview.gif"),
-                                      caption=_emj_caption(cb.lang, state)),
-            reply_markup=_emj_kb(cb.lang, state))
+        await cb.ctx.bot.edit_message_media(
+            chat_id=chat_id, message_id=mid,
+            media=InputMediaAnimation(InputFile(gif, filename="preview.gif"),
+                                      caption=caption, parse_mode=ParseMode.HTML),
+            reply_markup=kb, **_UP)
+        return
+    except RetryAfter as e:
+        return await cb.answer(_emj_t(cb.lang, "flood", n=int(e.retry_after) + 1), True)
     except TelegramError as e:
         if "not modified" in str(e).lower():
             return
-        log.info("emoji preview edit failed, sending a new one: %s", e)
-        await _emj_send_preview(cb.ctx, cb.q.message.chat_id, cb.uid, cb.lang, state)
+        log.info("emoji preview media edit failed (%s), retrying plain", e)
+    try:                                                                # plain caption + plain buttons
+        await cb.ctx.bot.edit_message_media(
+            chat_id=chat_id, message_id=mid,
+            media=InputMediaAnimation(InputFile(gif, filename="preview.gif"),
+                                      caption=plain(caption)),
+            reply_markup=_strip_markup(kb), **_UP)
+        return
+    except RetryAfter as e:
+        return await cb.answer(_emj_t(cb.lang, "flood", n=int(e.retry_after) + 1), True)
+    except TelegramError as e:
+        log.info("emoji preview plain edit failed (%s), caption only", e)
+    try:                                                                # last resort: same message, caption
+        await cb.ctx.bot.edit_message_caption(
+            chat_id=chat_id, message_id=mid, caption=caption, reply_markup=kb)
+    except TelegramError:
+        pass
 
 
 async def _emj_show_list(cb: "CB", kind: str, state: dict, page: int = 0, cat: str | None = None) -> None:
     title, kb = _emj_list_kb(cb.lang, kind, state, page, cat)
     try:
         await cb.q.message.edit_caption(caption=title, reply_markup=kb)
+    except RetryAfter as e:
+        await cb.answer(_emj_t(cb.lang, "flood", n=int(e.retry_after) + 1), True)
     except TelegramError:
-        await cb.ctx.bot.send_message(cb.q.message.chat_id, title, reply_markup=kb)
+        try:
+            await cb.q.message.edit_caption(caption=plain(title), reply_markup=_strip_markup(kb))
+        except TelegramError:
+            pass
 
 
 def _emj_cycle(items: list, current, step: int):
@@ -7193,6 +7304,11 @@ async def _emj_create(cb: "CB", state: dict):
             reply_markup=Kb([[Btn(_emj_t(lang, "open_pack"), url=link)],
                              [Btn(_emj_t(lang, "new_text"), callback_data="emj_new")],
                              back_row(lang)]))
+    except RetryAfter as e:
+        await cb.ctx.bot.send_message(
+            chat_id, _emj_t(lang, "flood", n=int(e.retry_after) + 1),
+            reply_markup=Kb([[Btn(_emj_t(lang, "back_preview"), callback_data="emj_back")],
+                             back_row(lang)]))
     except Exception as e:                                              # noqa: BLE001
         await report_error(cb.ctx, e, "emj_create")
         await cb.ctx.bot.send_message(
@@ -7222,6 +7338,8 @@ async def process_emj_text(update: Update, ctx, lang: str, text: str):
     await chat_action(ctx, msg.chat_id, ChatAction.UPLOAD_PHOTO)
     try:
         await _emj_send_preview(ctx, msg.chat_id, uid, lang, state)
+    except RetryAfter as e:
+        await msg.reply_text(_emj_t(lang, "flood", n=int(e.retry_after) + 1))
     except Exception as e:                                              # noqa: BLE001
         await report_error(ctx, e, "emj_preview")
         await msg.reply_text(_emj_t(lang, "create_fail", err=esc(clip(str(e), 180))))
@@ -8073,7 +8191,7 @@ code{direction:ltr;unicode-bidi:embed;background:#0d1322;border:1px solid var(--
 .foot a{color:var(--acc);text-decoration:none}
 </style></head><body><div class="wrap">
 <div class="hero"><div class="logo">🎬</div><h1>JackTik Bot</h1>
-<div class="sub">TikTok Downloader · Telegram · v28.1</div>
+<div class="sub">TikTok Downloader · Telegram · v30</div>
 <div class="badge __BADGE__"><span class="dot"></span>__BADGE_TEXT__</div></div>
 __BODY__
 <div class="foot">Made with ♥ by <a href="https://t.me/__DEV__">__DEV_TXT__</a> · <a href="__CH__">Channel</a></div>
