@@ -6742,6 +6742,7 @@ EMO_T = 100                      # one custom emoji = 100×100 px
 EMO_FPS = 30
 EMO_MAX_TILES_ANIM = 14          # tiles per animated pack (encoding time)
 EMO_MAX_TILES_STATIC = 40
+EMO_CREDIT = "j4ck_721s"   # username shown in the pack title: "Created in @…"
 EMO_MAX_CHARS = 40
 EMO_DAILY_FREE = 12              # packs per day for normal users (VIP / admins: unlimited)
 EMO_TILE_MAX = 250_000           # Telegram: ≤ 256 KB per animated emoji
@@ -8352,7 +8353,9 @@ async def emo_make(cb: CB, st: dict) -> None:
         sc, frames = await asyncio.to_thread(_emo_sync, st, raw, text_engine())
         blobs, fmt = await emo_encode(frames, sc)
         hx = secrets.token_hex(3)
-        name, title = f"e{uid}_{hx}_by_{BOT_USERNAME}", clip(emo_clean(st["t"]), 60) or "Emoji"
+        name = f"e{uid}_{hx}_by_{BOT_USERNAME}"
+        label = clip(emo_clean(st["t"]), 60) or "Emoji"                  # the user's own text (for our lists)
+        title = f"Created in @{EMO_CREDIT}"                             # the pack title Telegram shows (like @EmojiTitleBot)
         from telegram import InputSticker                                # type: ignore
 
         def mk(b: bytes):
@@ -8368,9 +8371,9 @@ async def emo_make(cb: CB, st: dict) -> None:
         except TypeError:
             await cb.ctx.bot.create_new_sticker_set(user_id=uid, name=name, title=title, stickers=[mk(b) for b in blobs],
                                                     sticker_type="custom_emoji", sticker_format=fmt, **_UP)
-        await db_put(f"emopacks/{uid}/{hx}", {"name": name, "title": title, "n": len(blobs), "ts": int(time.time())})
+        await db_put(f"emopacks/{uid}/{hx}", {"name": name, "title": title, "label": label, "n": len(blobs), "ts": int(time.time())})
         await db_incr(f"emocnt/{uid}/{datetime.now(timezone.utc).strftime('%Y%m%d')}")
-        kb = Kb([[Btn("➕ " + title[:30], url=_emo_pack_url(name))], [Btn(tx(lang, "b_emo_my"), callback_data="emo_my")]])
+        kb = Kb([[Btn("➕ " + label[:30], url=_emo_pack_url(name))], [Btn(tx(lang, "b_emo_my"), callback_data="emo_my")]])
         seq = ""
         try:
             ss = await cb.ctx.bot.get_sticker_set(name)
@@ -8432,9 +8435,9 @@ async def emo_route(cb: CB, data: str) -> None:
                 packs.pop(hx, None)
             elif p:
                 return await cb.q.message.reply_text(
-                    cb.t("emo_del_ask", title=esc(p["title"])),
+                    cb.t("emo_del_ask", title=esc(p.get("label") or p["title"])),
                     reply_markup=Kb([[Btn(cb.t("b_emo_yes"), callback_data=f"emo_dely_{hx}")], [Btn(cb.t("b_emo_back"), callback_data="close")]]))
-        rows = [[Btn(clip(f"🔗 {p['title']} ({p.get('n', 0)})", 28), url=_emo_pack_url(p["name"])), Btn("🗑", callback_data=f"emo_del_{k}")]
+        rows = [[Btn(clip(f"🔗 {p.get('label') or p['title']} ({p.get('n', 0)})", 28), url=_emo_pack_url(p["name"])), Btn("🗑", callback_data=f"emo_del_{k}")]
                 for k, p in sorted(packs.items(), key=lambda kv: kv[1].get("ts", 0), reverse=True)[:8]]
         rows.append([Btn(cb.t("b_emo_back"), callback_data="close")])
         return await cb.q.message.reply_text(cb.t("emo_my_title") + ("" if packs else "\n\n" + cb.t("emo_my_none")), reply_markup=Kb(rows))
