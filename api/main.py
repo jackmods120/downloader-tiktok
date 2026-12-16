@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v29.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v30.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -13,6 +13,12 @@ What changed in v16 (stage 1)
   • New buttons under every video: 🎞 GIF · 🧩 Sticker · 💬 Comments (top 50 + .txt file).
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
+
+What changed in v30
+  • NEW 🔠 "All letters & symbols" (button under the emoji studio preview): the design you
+    chose (font, colours, shape, style, motion) is applied to every English letter, digit and
+    symbol — A–Z, a–z and 0–9 + symbols — each set becomes its own custom-emoji pack. All
+    characters share one size and one baseline, like a real font.
 
 What changed in v29
   • NEW 🖼 "Photo to Emoji" (main menu button, or /photoemoji): send any picture and it is cut
@@ -5158,7 +5164,7 @@ def _pe_icon(label: str) -> tuple:
 
 
 _STY_DANGER = ("hist_clr", "ss_x_", "stk_del_", "stk_delyes_", "fwx_", "fwu_")
-_STY_SUCCESS = ("buy_", "stk_new", "fw_", "emo_make", "pem_make")
+_STY_SUCCESS = ("buy_", "stk_new", "fw_", "emo_make", "emo_ak_", "pem_make")
 _STY_PRIMARY = ("ss_round_", "ss_sq_", "ss_circle_")
 
 
@@ -7470,7 +7476,16 @@ def emo_build_scene(design: dict, raw: bytes, engine: str) -> dict:
         return f, d0.textbbox((0, 0), s, font=f, anchor="ls", **kw)
 
     f, (l, t, r, b) = meas(100)
-    size = min(100.0 * th / max(1, b - t), 100.0 * (maxn * EMO_T - 2 * padx) / max(1, r - l), 88.0)
+    ref = design.get("ref")
+    if ref:                                                              # alphabet mode: the whole set shares ONE size + baseline
+
+        def rext(fn):
+            bx = [d0.textbbox((0, 0), c, font=fn, anchor="ls", **kw) for c in ref]
+            return min(x[1] for x in bx), max(x[3] for x in bx), max(x[2] - x[0] for x in bx)
+        rt, rb, rw = rext(f)
+        size = min(100.0 * th / max(1, rb - rt), 100.0 * (EMO_T - 2 * padx) / max(1, rw), 88.0)
+    else:
+        size = min(100.0 * th / max(1, b - t), 100.0 * (maxn * EMO_T - 2 * padx) / max(1, r - l), 88.0)
     if size < 15:
         raise EmoError("long")
     N = 1
@@ -7494,6 +7509,10 @@ def emo_build_scene(design: dict, raw: bytes, engine: str) -> dict:
     cy = 42 if sh == "bubble" else 50
     ox, oy = W / 2 - (l + r) / 2, cy - (t + b) / 2
     tx0, tx1, ty0, ty1 = ox + l, ox + r, oy + t, oy + b
+    if ref:                                                              # same baseline + same gradient span for every character
+        rt, rb, rw = rext(f)
+        oy = cy - (rt + rb) / 2
+        tx0, tx1, ty0, ty1 = W / 2 - rw / 2, W / 2 + rw / 2, oy + rt, oy + rb
 
     def tmask(sw: int = 0, dx: int = 0, dy: int = 0):
         m = _PI.new("L", (W, H), 0)
@@ -8185,6 +8204,7 @@ def _emo_kb(st: dict, lang: str) -> Kb:
               Btn(tx(lang, "b_emo_rnd"), callback_data="emo_rnd")],
              [Btn(tx(lang, "b_emo_txt"), callback_data="emo_txt"), Btn(tx(lang, "b_emo_bg"), callback_data="emo_pbg"),
               Btn(tx(lang, "b_emo_my"), callback_data="emo_my")],
+             [Btn(tx(lang, "b_emo_al"), callback_data="emo_al")],
              [Btn(tx(lang, "b_emo_make"), callback_data="emo_make")],
              back_row(lang)]
     return Kb(rows)
@@ -8464,7 +8484,11 @@ async def emo_route(cb: CB, data: str) -> None:
         return await cb.q.message.reply_text(cb.t("emo_ask"), reply_markup=ForceReply(selective=True))
     if data == "emo_back":
         await cb.answer()
-        return await _emo_markup(cb, _emo_kb(st, lang))
+        return await emo_refresh_caption(cb, st)                         # caption + keyboard of the design again
+    if data == "emo_al":
+        return await emo_al_menu(cb)
+    if data.startswith("emo_ak_"):
+        return await emo_al_make(cb, st, data[7:])
     if data == "emo_g":
         await cb.answer()
         return await _emo_markup(cb, _emo_groups_kb(st, lang))
@@ -8565,6 +8589,224 @@ async def cmd_emofonts(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await m.edit_text("⏱ timeout — run /emofonts again (downloads are cached).")
     bad = [d for d, ok in res if not ok]
     await m.edit_text(f"🔤 fonts OK: {len(res) - len(bad)}/{len(res)}\n" + ("❌ " + ", ".join(bad) if bad else "✅ all"))
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 9h · ALPHABET PACKS — every English letter, digit and symbol in the user's current style
+# ══════════════════════════════════════════════════════════════════════════════
+AL_UP = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+AL_LO = "abcdefghijklmnopqrstuvwxyz"
+AL_NS = "0123456789" + "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~" + "€£¥©®™°•"           # 10 + 32 + 8 = 50
+AL_SETS = (("up", "🔠", AL_UP), ("lo", "🔡", AL_LO), ("ns", "🔢", AL_NS))
+
+AL_L = {
+    "ku": {
+        "b_emo_al": "🔠 هەموو پیت و هێماکان",
+        "al_ask": "🔠 <b>هەموو پیت و هێماکان</b>\n\nبەم ستایلەی ئێستات (فۆنت، ڕەنگ، شێوە، جوڵە) هەموو پیتە ئینگلیزییەکان و ژمارە و هێماکان دروست دەکەم، هەموویان یەک قەبارە و یەک هێڵیان دەبێت.\n\n🔠 A–Z  ·  26\n🔡 a–z  ·  26\n🔢 0–9 و هێماکان  ·  50\n\n<i>هەڵبژێرە:</i>",
+        "b_al_up": "🔠 A–Z · 26", "b_al_lo": "🔡 a–z · 26", "b_al_ns": "🔢 0–9 + هێما · 50", "b_al_all": "🚀 هەموویان (٣ پاکێج)",
+        "al_name_up": "پیتە گەورەکان", "al_name_lo": "پیتە بچووکەکان", "al_name_ns": "ژمارە و هێماکان",
+        "al_working": "⏳ <b>دروستکردنی پیتەکان...</b>\nئەمە تا ٤٠ چرکە دەخایەنێت.",
+        "al_done": "✅ <b>{name}</b> ئامادەیە!\n\n📦 {n} ئیمۆجی\n👇 دوگمەکە بکێشە و زیادی بکە.\n\n✨ ئەمەش ئەنجامەکەیە:",
+        "al_done_plain": "✅ <b>{name}</b> ئامادەیە!\n\n📦 {n} ئیمۆجی\n👇 دوگمەکە بکێشە و زیادی بکە.",
+        "al_left": "⏳ کاتی ئەم داواکارییە تەواو بوو. ئەمانەی ماون، دووبارە دوگمەکەیان بکێشە:\n{left}",
+        "al_skip": "ℹ️ ئەم هێمایانە لەم فۆنتەدا نین و بەجێهێڵران: {chars}",
+        "al_font": "ℹ️ فۆنتی هەڵبژێردراو پیتی ئینگلیزی نییە، فۆنتێکی دیکە بەکارهات.",
+        "al_fail": "⚠️ نەتوانرا پیتەکان دروست بکرێن، دووبارە هەوڵ بدەرەوە.",
+    },
+    "en": {
+        "b_emo_al": "🔠 All letters & symbols",
+        "al_ask": "🔠 <b>All letters &amp; symbols</b>\n\nI make every English letter, digit and symbol in your current style (font, colour, shape, motion), all with one size and one baseline.\n\n🔠 A–Z  ·  26\n🔡 a–z  ·  26\n🔢 0–9 &amp; symbols  ·  50\n\n<i>Choose:</i>",
+        "b_al_up": "🔠 A–Z · 26", "b_al_lo": "🔡 a–z · 26", "b_al_ns": "🔢 0–9 + symbols · 50", "b_al_all": "🚀 All (3 packs)",
+        "al_name_up": "Capital letters", "al_name_lo": "Small letters", "al_name_ns": "Digits & symbols",
+        "al_working": "⏳ <b>Creating the letters...</b>\nThis takes up to 40 seconds.",
+        "al_done": "✅ <b>{name}</b> is ready!\n\n📦 {n} emoji\n👇 Tap the button to add it.\n\n✨ Here is the result:",
+        "al_done_plain": "✅ <b>{name}</b> is ready!\n\n📦 {n} emoji\n👇 Tap the button to add it.",
+        "al_left": "⏳ This request ran out of time. Tap these again for the rest:\n{left}",
+        "al_skip": "ℹ️ These symbols do not exist in this font and were skipped: {chars}",
+        "al_font": "ℹ️ The chosen font has no English letters, another font was used.",
+        "al_fail": "⚠️ Could not create the letters, please try again.",
+    },
+    "ar": {
+        "b_emo_al": "🔠 كل الحروف والرموز",
+        "al_ask": "🔠 <b>كل الحروف والرموز</b>\n\nسأنشئ كل الحروف الإنجليزية والأرقام والرموز بأسلوبك الحالي (الخط، اللون، الشكل، الحركة)، جميعها بحجم واحد وخط أساس واحد.\n\n🔠 A–Z  ·  26\n🔡 a–z  ·  26\n🔢 0–9 والرموز  ·  50\n\n<i>اختر:</i>",
+        "b_al_up": "🔠 A–Z · 26", "b_al_lo": "🔡 a–z · 26", "b_al_ns": "🔢 0–9 + رموز · 50", "b_al_all": "🚀 الكل (3 حزم)",
+        "al_name_up": "الحروف الكبيرة", "al_name_lo": "الحروف الصغيرة", "al_name_ns": "الأرقام والرموز",
+        "al_working": "⏳ <b>جارٍ إنشاء الحروف...</b>\nيستغرق حتى 40 ثانية.",
+        "al_done": "✅ <b>{name}</b> جاهزة!\n\n📦 {n} إيموجي\n👇 اضغط الزر لإضافتها.\n\n✨ هذه النتيجة:",
+        "al_done_plain": "✅ <b>{name}</b> جاهزة!\n\n📦 {n} إيموجي\n👇 اضغط الزر لإضافتها.",
+        "al_left": "⏳ انتهى وقت هذا الطلب. اضغط على هذه مجددًا لإكمال الباقي:\n{left}",
+        "al_skip": "ℹ️ هذه الرموز غير موجودة في الخط وتم تخطيها: {chars}",
+        "al_font": "ℹ️ الخط المختار لا يحتوي على حروف إنجليزية، تم استخدام خط آخر.",
+        "al_fail": "⚠️ تعذّر إنشاء الحروف، حاول مجددًا.",
+    },
+}
+for _lg, _d in AL_L.items():
+    L.setdefault(_lg, {}).update(_d)
+
+
+def _al_sync(st: dict, raw: bytes, engine: str, ch: str, ref: str) -> tuple:
+    d = {k: (int(st[k]) if k in ("tc", "bc", "sh", "st", "an") else st[k]) for k in ("f", "tc", "bc", "sh", "st", "an")}
+    d.update(g="en", text=ch, ref=ref)
+    sc = emo_build_scene(d, raw, engine)
+    return sc, emo_frames(sc)
+
+
+async def _al_font(st: dict) -> tuple:
+    """(font bytes, note) — the chosen font if it can draw Latin letters, otherwise an English font that can."""
+    raw = await emo_font_bytes(st["f"])
+    if raw is not None:
+        try:
+            if not await asyncio.to_thread(emo_missing, raw, "AZaz09"):
+                return raw, ""
+        except Exception:                                                # noqa: BLE001
+            pass
+    raw, _n = await emo_pick_font({"t": "AZaz09", "f": st["f"], "g": "en"})
+    return raw, "al_font"
+
+
+def _al_kb(lang: str) -> Kb:
+    return Kb([[Btn(tx(lang, "b_al_up"), callback_data="emo_ak_up"), Btn(tx(lang, "b_al_lo"), callback_data="emo_ak_lo")],
+               [Btn(tx(lang, "b_al_ns"), callback_data="emo_ak_ns")],
+               [Btn(tx(lang, "b_al_all"), callback_data="emo_ak_all")],
+               [Btn(tx(lang, "b_emo_back"), callback_data="emo_back")]])
+
+
+async def emo_al_menu(cb: CB) -> None:
+    await cb.answer()
+    try:
+        await cb.q.message.edit_caption(caption=pe_text(cb.t("al_ask")), parse_mode=ParseMode.HTML, reply_markup=_al_kb(cb.lang))
+    except TelegramError:
+        pass
+
+
+async def _al_pack(cb: CB, st: dict, raw: bytes, chars: str, ref: str, key: str, icon: str) -> tuple:
+    """Render + encode every character, create ONE pack. → (pack name, number of emoji, skipped chars)."""
+    engine = text_engine()
+    sem = asyncio.Semaphore(3)
+
+    async def one(ch: str):
+        async with sem:
+            try:
+                sc, frames = await asyncio.to_thread(_al_sync, st, raw, engine, ch, ref)
+                blobs, fmt = await emo_encode(frames, sc)
+                return ch, blobs[0], fmt
+            except Exception as e:                                       # noqa: BLE001
+                log.info("al char %r: %r", ch, e)
+                return ch, None, None
+
+    res = await asyncio.gather(*[one(c) for c in chars])
+    ok = [r for r in res if r[1] is not None]
+    if not ok:
+        raise EmoError("encode")
+    fmt = ok[0][2]
+    ok = [r for r in ok if r[2] == fmt]
+    skipped = "".join(c for c in chars if c not in {r[0] for r in ok})
+    from telegram import InputSticker                                    # type: ignore
+
+    def mk(b: bytes):
+        f = io.BytesIO(b)
+        f.name = "e.webm" if fmt == "video" else "e.png"
+        try:
+            return InputSticker(sticker=f, emoji_list=[icon], format=fmt)
+        except TypeError:
+            return InputSticker(sticker=f, emoji_list=[icon])
+    hx = secrets.token_hex(3)
+    name, title = f"a{cb.uid}_{hx}_by_{BOT_USERNAME}", f"Created in @{EMO_CREDIT}"
+    stickers = [mk(r[1]) for r in ok]
+    try:
+        await cb.ctx.bot.create_new_sticker_set(user_id=cb.uid, name=name, title=title, stickers=stickers,
+                                                sticker_type="custom_emoji", **_UP)
+    except TypeError:
+        await cb.ctx.bot.create_new_sticker_set(user_id=cb.uid, name=name, title=title, stickers=stickers,
+                                                sticker_type="custom_emoji", sticker_format=fmt, **_UP)
+    label = f"{icon} {tx(cb.lang, 'al_name_' + key)}"
+    await db_put(f"emopacks/{cb.uid}/{hx}", {"name": name, "title": title, "label": label, "n": len(ok), "ts": int(time.time())})
+    await db_incr(f"emocnt/{cb.uid}/{datetime.now(timezone.utc).strftime('%Y%m%d')}")
+    return name, len(ok), skipped, icon, label
+
+
+async def emo_al_make(cb: CB, st: dict, which: str) -> None:
+    uid, lang = cb.uid, cb.lang
+    sets = [s for s in AL_SETS if which == "all" or s[0] == which]
+    if not sets:
+        return await cb.answer()
+    vip = is_vip(uid) or is_admin(uid)
+    day = datetime.now(timezone.utc).strftime("%Y%m%d")
+    if not vip:
+        used = await db_get(f"emocnt/{uid}/{day}", 0)
+        if isinstance(used, int) and used >= EMO_DAILY_FREE:
+            return await cb.answer(plain(cb.t("emo_limit", n=EMO_DAILY_FREE)), True)
+    last = await db_get(f"emolock/{uid}")
+    if isinstance(last, (int, float)) and time.time() - last < 70:
+        return await cb.answer(plain(cb.t("emo_busy")), True)
+    await db_put(f"emolock/{uid}", time.time())
+    await cb.answer("⏳")
+    msg, chat, t0 = cb.q.message, cb.q.message.chat_id, time.monotonic()
+    try:
+        try:
+            await msg.edit_caption(caption=pe_text(cb.t("al_working")), parse_mode=ParseMode.HTML)
+        except TelegramError:
+            pass
+        raw, note = await _al_font(st)
+        allc = "".join(s[2] for s in AL_SETS)
+        miss = set(await asyncio.to_thread(emo_missing, raw, allc))
+        ref = "".join(c for c in allc if c not in miss)                  # ONE reference for every pack → same size everywhere
+        if note:
+            await cb.ctx.bot.send_message(chat, tx(lang, note))
+        made, left, per_pack = 0, [], 0.0
+        for key, icon, chars in sets:
+            cs = "".join(c for c in chars if c not in miss)
+            if not cs:
+                continue
+            if made and deadline_left(t0) < per_pack * 1.25 + 6:
+                left.append(f"{icon} {tx(lang, 'al_name_' + key)}")
+                continue
+            if not vip and made:
+                used = await db_get(f"emocnt/{uid}/{day}", 0)
+                if isinstance(used, int) and used >= EMO_DAILY_FREE:
+                    await cb.ctx.bot.send_message(chat, tx(lang, "emo_limit", n=EMO_DAILY_FREE))
+                    break
+            t1 = time.monotonic()
+            name, n, skipped, icon, label = await _al_pack(cb, st, raw, cs, ref, key, icon)
+            per_pack = max(per_pack, time.monotonic() - t1)
+            made += 1
+            kb = Kb([[Btn("➕ " + label, url=_emo_pack_url(name))], [Btn(tx(lang, "b_emo_my"), callback_data="emo_my")]])
+            ids = []
+            try:
+                ss = await cb.ctx.bot.get_sticker_set(name)
+                ids = [s.custom_emoji_id for s in ss.stickers if s.custom_emoji_id]
+            except TelegramError as e:
+                log.info("al get_sticker_set: %s", e)
+            shown = False
+            if ids:
+                per = 9 if n > 30 else 7 if n > 20 else 6
+                rows = ["".join(f'<tg-emoji emoji-id="{i}">🔤</tg-emoji>' for i in ids[k:k + per]) for k in range(0, len(ids), per)]
+                try:
+                    await cb.ctx.bot.send_message(chat, tx(lang, "al_done", name=esc(label), n=n), reply_markup=kb)
+                    await cb.ctx.bot.send_message(chat, "\n".join(rows))
+                    shown = True
+                except TelegramError as e:
+                    log.info("al send: %s", e)
+            if not shown:
+                await cb.ctx.bot.send_message(chat, tx(lang, "al_done_plain", name=esc(label), n=n), reply_markup=kb)
+            extra = sorted(set(chars) & miss) + list(skipped)
+            if extra:
+                await cb.ctx.bot.send_message(chat, tx(lang, "al_skip", chars=esc(" ".join(extra))))
+        if left:
+            await cb.ctx.bot.send_message(chat, tx(lang, "al_left", left="\n".join(left)))
+        if not made:
+            await cb.ctx.bot.send_message(chat, tx(lang, "al_fail"))
+    except EmoError as e:
+        await cb.ctx.bot.send_message(chat, _emo_err_text(e, lang))
+    except Exception as e:                                               # noqa: BLE001
+        await report_error(cb.ctx, e, "emo_alpha")
+        await cb.ctx.bot.send_message(chat, tx(lang, "al_fail"))
+    finally:
+        await db_del(f"emolock/{uid}")
+        try:
+            await emo_refresh_caption(cb, st)
+        except Exception:                                                # noqa: BLE001
+            pass
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -9072,7 +9314,7 @@ code{direction:ltr;unicode-bidi:embed;background:#0d1322;border:1px solid var(--
 .foot a{color:var(--acc);text-decoration:none}
 </style></head><body><div class="wrap">
 <div class="hero"><div class="logo">🎬</div><h1>JackTik Bot</h1>
-<div class="sub">TikTok Downloader · Telegram · v29</div>
+<div class="sub">TikTok Downloader · Telegram · v30</div>
 <div class="badge __BADGE__"><span class="dot"></span>__BADGE_TEXT__</div></div>
 __BODY__
 <div class="foot">Made with ♥ by <a href="https://t.me/__DEV__">__DEV_TXT__</a> · <a href="__CH__">Channel</a></div>
