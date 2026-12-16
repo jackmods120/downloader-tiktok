@@ -8221,22 +8221,41 @@ async def emo_refresh(cb: CB, st: dict) -> None:
     await cb.answer("⏳")
     try:
         blob, kind, w, h, cap, kb = await emo_render_view(st, cb.lang)
-    except EmoError as e:
-        return await cb.answer(plain(_emo_err_text(e, cb.lang)), True)
+    except EmoError as e:                      # (the query is already answered → tell the user in the chat)
+        return await cb.ctx.bot.send_message(cb.q.message.chat_id, _emo_err_text(e, cb.lang))
     except Exception as e:                                               # noqa: BLE001
+        log.warning("emo render failed: %r", e)
         await report_error(cb.ctx, e, "emo_render")
-        return await cb.answer(plain(cb.t("emo_fail")), True)
+        return await cb.ctx.bot.send_message(cb.q.message.chat_id, cb.t("emo_fail"))
     await session_save(f"emo_{cb.uid}", dict(st))
     from telegram import InputMediaAnimation                            # type: ignore
-    media = (InputMediaAnimation(InputFile(blob, filename="emoji.mp4"), caption=cap, parse_mode=ParseMode.HTML, width=w, height=h)
-             if kind == "video" else InputMediaPhoto(InputFile(blob, filename="emoji.png"), caption=cap, parse_mode=ParseMode.HTML))
+    msg = cb.q.message
     try:
-        await cb.q.message.edit_media(media, reply_markup=kb)
+        media = (InputMediaAnimation(blob, filename="emoji.mp4", caption=cap, parse_mode=ParseMode.HTML, width=w, height=h)
+                 if kind == "video" else InputMediaPhoto(blob, filename="emoji.png", caption=cap, parse_mode=ParseMode.HTML))
+        await msg.edit_media(media, reply_markup=kb, **_UP)
+        return
     except BadRequest as e:
-        if "not modified" not in str(e).lower():
-            log.info("emo edit_media: %s", e)
-    except TelegramError as e:
-        log.info("emo edit_media: %s", e)
+        if "not modified" in str(e).lower():
+            return
+        log.warning("emo edit_media failed, resending: %s", e)
+    except Exception as e:                                               # noqa: BLE001
+        log.warning("emo edit_media failed, resending: %s", e)
+    # fallback: the in-place edit failed → send a fresh preview and remove the old one, so the user ALWAYS sees the change
+    try:
+        if kind == "video":
+            await cb.ctx.bot.send_animation(msg.chat_id, InputFile(blob, filename="emoji.mp4"), caption=cap, reply_markup=kb,
+                                            width=w, height=h, parse_mode=ParseMode.HTML, **_UP)
+        else:
+            await cb.ctx.bot.send_photo(msg.chat_id, InputFile(blob, filename="emoji.png"), caption=cap, reply_markup=kb,
+                                        parse_mode=ParseMode.HTML, **_UP)
+        try:
+            await msg.delete()
+        except TelegramError:
+            pass
+    except Exception as e:                                               # noqa: BLE001
+        await report_error(cb.ctx, e, "emo_resend")
+        await cb.ctx.bot.send_message(msg.chat_id, tx(cb.lang, "emo_fail"))
 
 
 async def _emo_markup(cb: CB, kb: Kb) -> None:
