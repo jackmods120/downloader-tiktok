@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v28.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v29.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -13,6 +13,14 @@ What changed in v16 (stage 1)
   • New buttons under every video: 🎞 GIF · 🧩 Sticker · 💬 Comments (top 50 + .txt file).
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
+
+What changed in v29
+  • NEW 🖼 "Photo to Emoji" (main menu button, or /photoemoji): send any picture and it is cut
+    into a 1×1, 2×2, 3×3, 4×4 or 6×6 pack of custom (premium) emoji. Crop / fit / stretch,
+    normal / rounded / circle shape, rotate, live preview with the cut lines. The result is
+    sent as a ready grid message (rows of emoji). Needs Pillow only.
+  • The emoji-studio preview now always updates (fallback: resend if editing fails) and the
+    pack title is "Created in @j4ck_721s".
 
 What changed in v28
   • NEW 🎨 "Make Premium Emoji" (main menu button, or /emoji): any text becomes a pack of
@@ -3224,6 +3232,7 @@ def menu_view(uid: int, lang: str, name: str) -> tuple[str, Kb]:
         [Btn(tx(lang, "b_mkstk"), callback_data="ask_sticker"),
          Btn(tx(lang, "b_ref"), callback_data="show_ref")],
         [Btn(tx(lang, "b_emo"), callback_data="emo_new")],
+        [Btn(tx(lang, "b_pem"), callback_data="pem_new")],
         [Btn(tx(lang, "b_hist"), callback_data="my_hist_0"),
          Btn(tx(lang, "b_favs"), callback_data="my_fav_0")],
         [Btn(tx(lang, "b_fwlist"), callback_data="fw_list"),
@@ -3580,6 +3589,9 @@ async def route(cb: CB, data: str):
 
     if data.startswith("emo_"):                                          # 🎨 premium-emoji studio
         return await emo_route(cb, data)
+
+    if data.startswith("pem_"):                                          # 🖼 photo → emoji grid
+        return await pem_route(cb, data)
 
     if data == "ask_avatar":
         await cb.answer()
@@ -5146,7 +5158,7 @@ def _pe_icon(label: str) -> tuple:
 
 
 _STY_DANGER = ("hist_clr", "ss_x_", "stk_del_", "stk_delyes_", "fwx_", "fwu_")
-_STY_SUCCESS = ("buy_", "stk_new", "fw_", "emo_make")
+_STY_SUCCESS = ("buy_", "stk_new", "fw_", "emo_make", "pem_make")
 _STY_PRIMARY = ("ss_round_", "ss_sq_", "ss_circle_")
 
 
@@ -6695,6 +6707,9 @@ async def on_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if username:
             return await process_story(update, ctx, username, lang, started)
         return await msg.reply_text(tx(lang, "ask_story_prompt"), reply_markup=ForceReply(selective=True))
+
+    if private and not url and _photo_file(msg) and await pem_waiting(uid):   # photo for the 🖼 photo → emoji grid
+        return await pem_on_photo(update, ctx, lang)
 
     if private and not url and _video_file(msg):         # a video / GIF → animated sticker
         return await process_video_sticker(update, ctx, lang)
@@ -8553,6 +8568,357 @@ async def cmd_emofonts(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# 9g · PHOTO → EMOJI GRID   (1×1 · 2×2 · 3×3 · 4×4 · 6×6 custom-emoji packs from any picture)
+# ══════════════════════════════════════════════════════════════════════════════
+PEM_SIZES = (1, 2, 3, 4, 6)
+PEM_FITS = ("crop", "fit", "str")
+PEM_SHAPES = ("sq", "rd", "ci")
+PEM_MAX_BYTES = 19_000_000
+_PEM_CACHE: dict = {}                                                    # file_id → bytes (tiny in-process cache)
+
+PEM_L = {
+    "ku": {
+        "b_pem": "🖼 وێنە بۆ ئیمۆجی",
+        "pem_ask": "🖼 <b>وێنەکەت بنێرە</b>\n\nوێنەکە دەکەم بە پاکێجی ئیمۆجی پریمیۆم:\n<b>1×1 · 2×2 · 3×3 · 4×4 · 6×6</b>\n\nئێستا وێنەکە بنێرە، پاشان قەبارەی گرێد هەڵبژێرە.",
+        "pem_cap": "🖼 <b>{g}×{g}</b>  ·  🧩 {n} ئیمۆجی\n{fit}  ·  {shape}\n\n<i>قەبارە و شێوە هەڵبژێرە، پاشان ✅ بکێشە</i>",
+        "pem_bad": "⚠️ ئەم وێنەیە نەخوێنرایەوە، وێنەیەکی تر (JPG / PNG) بنێرە.",
+        "pem_big": "⚠️ وێنەکە زۆر گەورەیە (زیاتر لە ١٩MB).",
+        "pem_expired": "⌛ ئەم وێنەیە بەسەرچووە، وێنەیەکی نوێ بنێرە.",
+        "pem_working": "⏳ <b>دروستکردنی ئیمۆجییەکان...</b>\nچەند چرکەیەک چاوەڕێ بکە.",
+        "pem_done": "✅ <b>پاکێجی ئیمۆجی ئامادەیە!</b>\n\n📦 {n} ئیمۆجی ({g}×{g})\n👇 دوگمەکە بکێشە و زیادی بکە.\n\n✨ ئەمەش ئەنجامەکەیە، نامەی خوارەوە کۆپی بکە و بینێرە بۆ هەر چاتێک:",
+        "pem_done_plain": "✅ <b>پاکێجی ئیمۆجی ئامادەیە!</b>\n\n📦 {n} ئیمۆجی ({g}×{g})\n👇 دوگمەکە بکێشە و زیادی بکە.",
+        "pem_fit_crop": "✂️ بڕین", "pem_fit_fit": "🖼 تەواو", "pem_fit_str": "↔️ کێشان",
+        "pem_sh_sq": "⬜ ئاسایی", "pem_sh_rd": "🟦 گۆشە خڕ", "pem_sh_ci": "⚪ بازنە",
+        "b_pem_make": "✅ دروستکردنی ئیمۆجی", "b_pem_new": "🖼 وێنەی نوێ", "b_pem_rot": "🔄 سووڕاندن",
+    },
+    "en": {
+        "b_pem": "🖼 Photo to Emoji",
+        "pem_ask": "🖼 <b>Send your photo</b>\n\nI turn it into a premium emoji pack:\n<b>1×1 · 2×2 · 3×3 · 4×4 · 6×6</b>\n\nSend the picture now, then choose the grid size.",
+        "pem_cap": "🖼 <b>{g}×{g}</b>  ·  🧩 {n} emoji\n{fit}  ·  {shape}\n\n<i>Choose size and shape, then press ✅</i>",
+        "pem_bad": "⚠️ I could not read this picture, send another one (JPG / PNG).",
+        "pem_big": "⚠️ The picture is too large (over 19 MB).",
+        "pem_expired": "⌛ This picture expired, send a new one.",
+        "pem_working": "⏳ <b>Creating your emoji...</b>\nJust a few seconds.",
+        "pem_done": "✅ <b>Your emoji pack is ready!</b>\n\n📦 {n} emoji ({g}×{g})\n👇 Tap the button to add it.\n\n✨ Here is the result, copy the message below and send it in any chat:",
+        "pem_done_plain": "✅ <b>Your emoji pack is ready!</b>\n\n📦 {n} emoji ({g}×{g})\n👇 Tap the button to add it.",
+        "pem_fit_crop": "✂️ Crop", "pem_fit_fit": "🖼 Fit", "pem_fit_str": "↔️ Stretch",
+        "pem_sh_sq": "⬜ Normal", "pem_sh_rd": "🟦 Rounded", "pem_sh_ci": "⚪ Circle",
+        "b_pem_make": "✅ Create emoji", "b_pem_new": "🖼 New photo", "b_pem_rot": "🔄 Rotate",
+    },
+    "ar": {
+        "b_pem": "🖼 صورة إلى إيموجي",
+        "pem_ask": "🖼 <b>أرسل صورتك</b>\n\nسأحوّلها إلى حزمة إيموجي مميزة:\n<b>1×1 · 2×2 · 3×3 · 4×4 · 6×6</b>\n\nأرسل الصورة الآن ثم اختر حجم الشبكة.",
+        "pem_cap": "🖼 <b>{g}×{g}</b>  ·  🧩 {n} إيموجي\n{fit}  ·  {shape}\n\n<i>اختر الحجم والشكل ثم اضغط ✅</i>",
+        "pem_bad": "⚠️ تعذّرت قراءة الصورة، أرسل صورة أخرى (JPG / PNG).",
+        "pem_big": "⚠️ الصورة كبيرة جدًا (أكثر من 19 ميغابايت).",
+        "pem_expired": "⌛ انتهت صلاحية هذه الصورة، أرسل صورة جديدة.",
+        "pem_working": "⏳ <b>جارٍ إنشاء الإيموجي...</b>\nبضع ثوانٍ فقط.",
+        "pem_done": "✅ <b>حزمة الإيموجي جاهزة!</b>\n\n📦 {n} إيموجي ({g}×{g})\n👇 اضغط الزر لإضافتها.\n\n✨ هذه النتيجة، انسخ الرسالة أدناه وأرسلها في أي محادثة:",
+        "pem_done_plain": "✅ <b>حزمة الإيموجي جاهزة!</b>\n\n📦 {n} إيموجي ({g}×{g})\n👇 اضغط الزر لإضافتها.",
+        "pem_fit_crop": "✂️ قص", "pem_fit_fit": "🖼 كامل", "pem_fit_str": "↔️ تمديد",
+        "pem_sh_sq": "⬜ عادي", "pem_sh_rd": "🟦 زوايا دائرية", "pem_sh_ci": "⚪ دائرة",
+        "b_pem_make": "✅ إنشاء الإيموجي", "b_pem_new": "🖼 صورة جديدة", "b_pem_rot": "🔄 تدوير",
+    },
+}
+for _lg, _d in PEM_L.items():
+    L.setdefault(_lg, {}).update(_d)
+
+
+class PemError(Exception):
+    pass
+
+
+def _pem_compose(raw: bytes, g: int, fit: str, sh: str, rot: int):
+    """The whole picture as one (g·100)×(g·100) RGBA image."""
+    from PIL import ImageOps                                              # type: ignore
+    try:
+        im = _PI.open(io.BytesIO(raw))
+        if im.width * im.height > 80_000_000:
+            raise PemError("big")
+        im = ImageOps.exif_transpose(im)
+        im.thumbnail((2400, 2400))
+        im = im.convert("RGBA")
+    except PemError:
+        raise
+    except Exception as e:                                               # noqa: BLE001
+        raise PemError("bad") from e
+    if rot % 4:
+        im = im.rotate(-90 * (rot % 4), expand=True)
+    S = g * EMO_T
+    if fit == "fit":
+        k = min(S / im.width, S / im.height)
+        w, h = max(1, round(im.width * k)), max(1, round(im.height * k))
+        out = _PI.new("RGBA", (S, S), (0, 0, 0, 0))
+        out.paste(im.resize((w, h), _PI.LANCZOS), ((S - w) // 2, (S - h) // 2))
+    elif fit == "str":
+        out = im.resize((S, S), _PI.LANCZOS)
+    else:
+        out = ImageOps.fit(im, (S, S), _PI.LANCZOS, centering=(0.5, 0.5))
+    if sh in ("rd", "ci"):
+        ss = 3
+        m = _PI.new("L", (S * ss, S * ss), 0)
+        d = _PD.Draw(m)
+        if sh == "ci":
+            d.ellipse((0, 0, S * ss - 1, S * ss - 1), fill=255)
+        else:
+            d.rounded_rectangle((0, 0, S * ss - 1, S * ss - 1), radius=int(S * ss * 0.2), fill=255)
+        m = m.resize((S, S), _PI.LANCZOS)
+        out.putalpha(_PC.multiply(out.getchannel("A"), m))
+    return out
+
+
+def _pem_tiles(img, g: int) -> list:
+    T = EMO_T
+    return [img.crop((c * T, r * T, (c + 1) * T, (r + 1) * T)) for r in range(g) for c in range(g)]
+
+
+def _pem_preview(img, g: int, bgc: str = "1c2733") -> bytes:
+    """The picture on a plain background with small gaps, so the user sees how it will be cut."""
+    P = 720
+    im = img.resize((P, P), _PI.LANCZOS)
+    bg = _PI.new("RGB", (P, P), _hx(bgc))
+    bg.paste(im, (0, 0), im)
+    d = _PD.Draw(bg)
+    for k in range(1, g):
+        x = round(k * P / g)
+        d.rectangle((x - 2, 0, x + 1, P), fill=_hx(bgc))
+        d.rectangle((0, x - 2, P, x + 1), fill=_hx(bgc))
+    b = io.BytesIO()
+    bg.save(b, "JPEG", quality=90)
+    return b.getvalue()
+
+
+async def pem_get(uid: int) -> dict | None:
+    d = await session_get(f"pem_{uid}")
+    if (isinstance(d, dict) and d.get("fid") and d.get("g") in PEM_SIZES and d.get("fit") in PEM_FITS
+            and d.get("sh") in PEM_SHAPES):
+        return d
+    return None
+
+
+async def pem_waiting(uid: int) -> bool:
+    d = await session_get(f"pem_{uid}")
+    return bool(isinstance(d, dict) and d.get("wait"))
+
+
+async def pem_arm(uid: int) -> None:
+    d = await session_get(f"pem_{uid}") or {}
+    d["wait"] = 1
+    await session_save(f"pem_{uid}", d)
+
+
+async def _pem_raw(ctx, fid: str) -> bytes:
+    if fid in _PEM_CACHE:
+        return _PEM_CACHE[fid]
+    f = await ctx.bot.get_file(fid)
+    raw = bytes(await f.download_as_bytearray())
+    if len(_PEM_CACHE) >= 6:
+        _PEM_CACHE.pop(next(iter(_PEM_CACHE)))
+    _PEM_CACHE[fid] = raw
+    return raw
+
+
+def _pem_kb(st: dict, lang: str) -> Kb:
+    rows = [[Btn(("✅ " if st["g"] == n else "") + f"{n}×{n}", callback_data=f"pem_g_{n}") for n in PEM_SIZES],
+            [Btn(("✅ " if st["fit"] == k else "") + tx(lang, "pem_fit_" + k), callback_data=f"pem_f_{k}") for k in PEM_FITS],
+            [Btn(("✅ " if st["sh"] == k else "") + tx(lang, "pem_sh_" + k), callback_data=f"pem_s_{k}") for k in PEM_SHAPES],
+            [Btn(tx(lang, "b_pem_rot"), callback_data="pem_r"), Btn(tx(lang, "b_pem_new"), callback_data="pem_new")],
+            [Btn(tx(lang, "b_pem_make"), callback_data="pem_make")],
+            [Btn(tx(lang, "b_emo_my"), callback_data="emo_my")],
+            back_row(lang)]
+    return Kb(rows)
+
+
+def _pem_caption(st: dict, lang: str) -> str:
+    g = st["g"]
+    return pe_text(tx(lang, "pem_cap", g=g, n=g * g, fit=tx(lang, "pem_fit_" + st["fit"]), shape=tx(lang, "pem_sh_" + st["sh"])))
+
+
+async def pem_view(ctx, st: dict, lang: str) -> tuple:
+    if not _PIL_OK:
+        raise PemError("nopil")
+    raw = await _pem_raw(ctx, st["fid"])
+    img = await asyncio.to_thread(_pem_compose, raw, st["g"], st["fit"], st["sh"], int(st.get("rot", 0)))
+    blob = await asyncio.to_thread(_pem_preview, img, st["g"])
+    return blob, _pem_caption(st, lang), _pem_kb(st, lang)
+
+
+def _pem_err(e: Exception, lang: str) -> str:
+    return tx(lang, {"big": "pem_big", "nopil": "emo_nopil"}.get(str(e), "pem_bad"))
+
+
+async def pem_on_photo(update: Update, ctx, lang: str) -> None:
+    msg, uid = update.effective_message, update.effective_user.id
+    if not await gate_message(update, ctx, uid, lang):
+        return
+    fid, size = _photo_file(msg)
+    if size > PEM_MAX_BYTES:
+        return await msg.reply_text(tx(lang, "pem_big"))
+    old = await pem_get(uid) or {}
+    st = {"fid": fid, "g": old.get("g", 3), "fit": old.get("fit", "crop"), "sh": old.get("sh", "sq"), "rot": 0, "wait": 0}
+    await chat_action(ctx, msg.chat_id, "upload_photo")
+    try:
+        blob, cap, kb = await pem_view(ctx, st, lang)
+    except PemError as e:
+        return await msg.reply_text(_pem_err(e, lang))
+    except Exception as e:                                               # noqa: BLE001
+        await report_error(ctx, e, "pem_photo")
+        return await msg.reply_text(tx(lang, "pem_bad"))
+    await session_save(f"pem_{uid}", dict(st))
+    await ctx.bot.send_photo(msg.chat_id, InputFile(blob, filename="grid.jpg"), caption=cap, reply_markup=kb, **_UP)
+
+
+async def pem_refresh(cb: CB, st: dict) -> None:
+    await cb.answer()
+    chat_id = cb.q.message.chat_id
+    try:
+        blob, cap, kb = await pem_view(cb.ctx, st, cb.lang)
+    except Exception as e:                                               # noqa: BLE001
+        if not isinstance(e, PemError):
+            await report_error(cb.ctx, e, "pem_render")
+        return await cb.ctx.bot.send_message(chat_id, _pem_err(e, cb.lang))
+    await session_save(f"pem_{cb.uid}", dict(st))
+    try:
+        await cb.q.message.edit_media(InputMediaPhoto(blob, filename="grid.jpg", caption=cap, parse_mode=ParseMode.HTML),
+                                      reply_markup=kb, **_UP)
+        return
+    except BadRequest as e:
+        if "not modified" in str(e).lower():
+            return
+        log.warning("pem edit_media failed, resending: %s", e)
+    except Exception as e:                                               # noqa: BLE001
+        log.warning("pem edit_media failed, resending: %s", e)
+    try:                                                                 # fallback: always show the change
+        await cb.ctx.bot.send_photo(chat_id, InputFile(blob, filename="grid.jpg"), caption=cap, reply_markup=kb,
+                                    parse_mode=ParseMode.HTML, **_UP)
+        try:
+            await cb.q.message.delete()
+        except TelegramError:
+            pass
+    except Exception as e:                                               # noqa: BLE001
+        await report_error(cb.ctx, e, "pem_resend")
+
+
+async def pem_make(cb: CB, st: dict) -> None:
+    uid, lang = cb.uid, cb.lang
+    if not is_vip(uid) and not is_admin(uid):
+        day = datetime.now(timezone.utc).strftime("%Y%m%d")
+        used = await db_get(f"emocnt/{uid}/{day}", 0)
+        if isinstance(used, int) and used >= EMO_DAILY_FREE:
+            return await cb.answer(plain(cb.t("emo_limit", n=EMO_DAILY_FREE)), True)
+    last = await db_get(f"emolock/{uid}")
+    if isinstance(last, (int, float)) and time.time() - last < 70:
+        return await cb.answer(plain(cb.t("emo_busy")), True)
+    await db_put(f"emolock/{uid}", time.time())
+    await cb.answer("⏳")
+    msg = cb.q.message
+    g = st["g"]
+    try:
+        try:
+            await msg.edit_caption(caption=pe_text(cb.t("pem_working")), parse_mode=ParseMode.HTML)
+        except TelegramError:
+            pass
+        raw = await _pem_raw(cb.ctx, st["fid"])
+        img = await asyncio.to_thread(_pem_compose, raw, g, st["fit"], st["sh"], int(st.get("rot", 0)))
+        blobs = []
+        for t in _pem_tiles(img, g):
+            b = io.BytesIO()
+            t.save(b, "PNG", optimize=True)
+            blobs.append(b.getvalue())
+        hx = secrets.token_hex(3)
+        name, title, label = f"p{uid}_{hx}_by_{BOT_USERNAME}", f"Created in @{EMO_CREDIT}", f"🖼 {g}×{g}"
+        from telegram import InputSticker                                # type: ignore
+
+        def mk(b: bytes):
+            f = io.BytesIO(b)
+            f.name = "e.png"
+            try:
+                return InputSticker(sticker=f, emoji_list=["🖼"], format="static")
+            except TypeError:
+                return InputSticker(sticker=f, emoji_list=["🖼"])
+        try:
+            await cb.ctx.bot.create_new_sticker_set(user_id=uid, name=name, title=title, stickers=[mk(b) for b in blobs],
+                                                    sticker_type="custom_emoji", **_UP)
+        except TypeError:
+            await cb.ctx.bot.create_new_sticker_set(user_id=uid, name=name, title=title, stickers=[mk(b) for b in blobs],
+                                                    sticker_type="custom_emoji", sticker_format="static", **_UP)
+        await db_put(f"emopacks/{uid}/{hx}", {"name": name, "title": title, "label": label, "n": len(blobs), "ts": int(time.time())})
+        await db_incr(f"emocnt/{uid}/{datetime.now(timezone.utc).strftime('%Y%m%d')}")
+        kb = Kb([[Btn("➕ " + label, url=_emo_pack_url(name))], [Btn(tx(lang, "b_emo_my"), callback_data="emo_my")]])
+        ids = []
+        try:
+            ss = await cb.ctx.bot.get_sticker_set(name)
+            ids = [s.custom_emoji_id for s in ss.stickers if s.custom_emoji_id]
+        except TelegramError as e:
+            log.info("pem get_sticker_set: %s", e)
+        chat = msg.chat_id
+        ok = False
+        if len(ids) == g * g:
+            grid = "\n".join("".join(f'<tg-emoji emoji-id="{ids[r * g + c]}">🖼</tg-emoji>' for c in range(g)) for r in range(g))
+            try:
+                await cb.ctx.bot.send_message(chat, tx(lang, "pem_done", n=g * g, g=g), reply_markup=kb)
+                await cb.ctx.bot.send_message(chat, grid)
+                ok = True
+            except TelegramError as e:
+                log.info("pem send grid: %s", e)
+        if not ok:
+            await cb.ctx.bot.send_message(chat, tx(lang, "pem_done_plain", n=g * g, g=g), reply_markup=kb)
+    except PemError as e:
+        await cb.ctx.bot.send_message(msg.chat_id, _pem_err(e, lang))
+    except BadRequest as e:
+        log.info("pem create set: %s", e)
+        await report_error(cb.ctx, e, "pem_create")
+        await cb.ctx.bot.send_message(msg.chat_id, tx(lang, "emo_fail"))
+    except Exception as e:                                               # noqa: BLE001
+        await report_error(cb.ctx, e, "pem_make")
+        await cb.ctx.bot.send_message(msg.chat_id, tx(lang, "emo_fail"))
+    finally:
+        await db_del(f"emolock/{uid}")
+        try:
+            await msg.edit_caption(caption=_pem_caption(st, lang), parse_mode=ParseMode.HTML, reply_markup=_pem_kb(st, lang))
+        except TelegramError:
+            pass
+
+
+async def pem_route(cb: CB, data: str) -> None:
+    uid = cb.uid
+    if data == "pem_new":
+        await cb.answer()
+        await pem_arm(uid)
+        return await cb.q.message.reply_text(cb.t("pem_ask"))
+    st = await pem_get(uid)
+    if not st:
+        return await cb.answer(plain(cb.t("pem_expired")), True)
+    if data == "pem_make":
+        return await pem_make(cb, st)
+    if data == "pem_r":
+        st["rot"] = (int(st.get("rot", 0)) + 1) % 4
+        return await pem_refresh(cb, st)
+    m = re.fullmatch(r"pem_([gfs])_(\w+)", data)
+    if m:
+        k, v = m.groups()
+        if k == "g" and v.isdigit() and int(v) in PEM_SIZES:
+            st["g"] = int(v)
+        elif k == "f" and v in PEM_FITS:
+            st["fit"] = v
+        elif k == "s" and v in PEM_SHAPES:
+            st["sh"] = v
+        else:
+            return await cb.answer()
+        return await pem_refresh(cb, st)
+    await cb.answer()
+
+
+async def cmd_photoemoji(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    ud, lang = await ensure_user(update, ctx)
+    if not await gate_message(update, ctx, update.effective_user.id, lang):
+        return
+    await pem_arm(update.effective_user.id)
+    await update.effective_message.reply_text(tx(lang, "pem_ask"))
+
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # 12 · TELEGRAM APPLICATION + FASTAPI WEBHOOK
 # ══════════════════════════════════════════════════════════════════════════════
 def build_application() -> Application:
@@ -8571,6 +8937,7 @@ def build_application() -> Application:
     ptb.add_handler(CommandHandler("help", cmd_help))          # v17: /help was defined but never registered
     ptb.add_handler(CommandHandler("emoji", cmd_emoji))         # v28: premium-emoji studio
     ptb.add_handler(CommandHandler("emofonts", cmd_emofonts))   # v28: owner-only font check
+    ptb.add_handler(CommandHandler("photoemoji", cmd_photoemoji))   # v29: photo → emoji grid
     ptb.add_handler(CommandHandler("ping", cmd_ping))           # v17: same for /ping (owner only)
     ptb.add_handler(PreCheckoutQueryHandler(on_pre_checkout))
     ptb.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, on_paid))
@@ -8705,7 +9072,7 @@ code{direction:ltr;unicode-bidi:embed;background:#0d1322;border:1px solid var(--
 .foot a{color:var(--acc);text-decoration:none}
 </style></head><body><div class="wrap">
 <div class="hero"><div class="logo">🎬</div><h1>JackTik Bot</h1>
-<div class="sub">TikTok Downloader · Telegram · v28</div>
+<div class="sub">TikTok Downloader · Telegram · v29</div>
 <div class="badge __BADGE__"><span class="dot"></span>__BADGE_TEXT__</div></div>
 __BODY__
 <div class="foot">Made with ♥ by <a href="https://t.me/__DEV__">__DEV_TXT__</a> · <a href="__CH__">Channel</a></div>
