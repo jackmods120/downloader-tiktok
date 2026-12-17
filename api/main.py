@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v31.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v32.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -13,6 +13,19 @@ What changed in v16 (stage 1)
   • New buttons under every video: 🎞 GIF · 🧩 Sticker · 💬 Comments (top 50 + .txt file).
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
+
+What changed in v32
+  • NEW object letters: every letter, digit and symbol can be built from real-looking pieces —
+    bones (with leather ties and a skull for the i-dot), wood logs, rope, chains, balloons,
+    neon tubes, gold pipes, candy canes, bamboo, ice, pearls, jewels, stars, hearts, flowers,
+    vines and lightning. They are the first "fonts" of the 🔠 Letter Emoji studio (22 new designs).
+  • 24 new animations: colour changing (hue cycle / pulse / wipe, rainbow tint, colour flash,
+    duotone swing, neon hue, strobe), motion (roll, pendulum, flip, tumble, spiral, dance, rubber
+    band, camera flash) and PIECE animations (assemble, explode, rattle, wave, breathe, spin,
+    drop, construct) where every bone / log / bead moves on its own.
+  • The whole letters pack is created in ONE go: faster pipeline (the first 50 emoji go up in a
+    single request), live progress bar, and when Vercel's time is up the bot hands the rest to a
+    fresh invocation by itself — no "Continue" button any more (it only appears if that fails).
 
 What changed in v31
   • NEW 🔠 "Letter Emoji" section (own main-menu button + /letters): a studio just for letters —
@@ -6920,6 +6933,33 @@ EMO_ANIMS = [
     ("pixelate", "🟦", "پیکسێل", "Pixelate", "بكسلة"),
     ("echo",     "👥", "دووبارەبوونەوە", "Echo", "صدى"),
     ("sundial",  "☀️", "سێبەری خۆر", "Sundial", "ظل الشمس"),
+    # ── v32 · colour-changing animations
+    ("huecycle", "🌈", "گۆڕینی ڕەنگ", "Hue cycle", "تدوير الألوان"),
+    ("huepulse", "🎨", "لەرزینی ڕەنگ", "Hue pulse", "نبض لوني"),
+    ("huewipe",  "🖌", "سڕینەوەی ڕەنگ", "Color wipe", "مسح لوني"),
+    ("rainflow", "🦄", "ڕەنگی ڕۆیشتوو", "Rainbow tint", "تدرج قوس قزح"),
+    ("colorflash", "🚨", "فلاشی ڕەنگ", "Color flash", "وميض الألوان"),
+    ("duotone",  "🔁", "دوو ڕەنگ", "Duotone swing", "لونان"),
+    ("neonhue",  "🔮", "نیۆنی ڕەنگاوڕەنگ", "Neon hue", "نيون ملون"),
+    ("strobe",   "🪩", "ستڕۆب", "Strobe", "ستروب"),
+    # ── v32 · motion
+    ("roll",     "🛞", "غەلتان", "Roll", "دحرجة"),
+    ("pendulum", "⏰", "ئەرجووحەی سەرەوە", "Pendulum", "بندول"),
+    ("flipy",    "🙃", "ڕووگێڕانی ستوونی", "Flip vertical", "قلب عمودي"),
+    ("tumble",   "🎲", "هەڵدێران", "Tumble", "تقلب"),
+    ("spiralin", "🌀", "سووڕانەوەی هاتن", "Spiral in", "دوامة"),
+    ("dance",    "💃", "سەما", "Dance", "رقص"),
+    ("rubber",   "🎢", "لاستیک", "Rubber band", "مطاط"),
+    ("lightflash", "📸", "فلاش", "Camera flash", "وميض الكاميرا"),
+    # ── v32 · piece animations (bones, logs, beads … move one by one; on plain fonts the whole letter moves)
+    ("assemble", "🧩", "کۆبوونەوەی پارچەکان", "Assemble", "تجميع القطع"),
+    ("explode",  "💣", "تەقینەوەی پارچەکان", "Explode", "انفجار القطع"),
+    ("rattle",   "💀", "لەرزینی پارچەکان", "Rattle", "ارتجاج القطع"),
+    ("partwave", "🌊", "شەپۆلی پارچەکان", "Piece wave", "موجة القطع"),
+    ("partbreath", "🫁", "هەناسەی پارچەکان", "Breathe apart", "تنفس القطع"),
+    ("partspin", "🎡", "سووڕانی پارچەکان", "Piece spin", "دوران القطع"),
+    ("partdrop", "🪂", "کەوتنی پارچەکان", "Piece drop", "سقوط القطع"),
+    ("construct", "🏗", "دروستکردن", "Construct", "بناء"),
 ]
 EMO_AI = {c[0]: i for i, c in enumerate(EMO_ANIMS)}
 
@@ -7236,6 +7276,9 @@ def _emo_font(raw: bytes, size: int, engine: str, want_w: int = 700):
 
 def emo_missing(raw: bytes, text: str) -> list:
     """Characters this font file cannot draw (a missing glyph renders as the .notdef box)."""
+    if raw == OBJ_SENTINEL:
+        om = _obj_mod()
+        return [c for c in sorted(set(text)) if not c.isspace() and c not in om.CHARS]
     f = _PT.truetype(io.BytesIO(raw), 48, layout_engine=_PT.Layout.BASIC)
 
     def draw(ch: str):
@@ -7535,9 +7578,1122 @@ _FIRE = _emo_parse(EMO_COLORS[EMO_CI["fire"]][5])
 # ══════════════════════════════════════════════════════════════════════════════
 # scene = everything that does not change between frames
 # ══════════════════════════════════════════════════════════════════════════════
+# ══════════════════════════════════════════════════════════════════════════════
+# 9e-2 · OBJECT LETTERS — every character built from real-looking pieces (bones, wood, rope, chains, balloons, neon, …)
+#         The engine is a self-contained module kept as source text and compiled on first use.
+# ══════════════════════════════════════════════════════════════════════════════
+_OBJ_SRC = r'''import math
+def ar(cx, cy, rx, ry, a0, a1):
+    n = max(4, int(abs(a1 - a0) / 10) + 1)
+    return [(cx + rx * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + ry * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
+
+def sp(pts, per=7):
+    out = []
+    P = [pts[0]] + list(pts) + [pts[-1]]
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+        for k in range(per):
+            t = k / per
+            t2, t3 = t * t, t * t * t
+            out.append(tuple(0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3) for j in (0, 1)))
+    out.append(pts[-1])
+    return out
+
+def mx(strokes, w):
+    return [[(w - x, y) for x, y in s] for s in strokes]
+def rot(strokes, cx, cy):
+    return [[(2 * cx - x, 2 * cy - y) for x, y in s] for s in strokes]
+def D(x, y):  # dot
+    return [(x, y)]
+
+G = {}
+G["A"] = [[(0,100),(30,0),(60,100)], [(11,66),(49,66)]]
+G["B"] = [[(0,0),(0,100)], [(0,0)] + ar(32,25,24,25,-90,90) + ar(32,75,27,25,-90,90)[1:] + [(0,100)], [(0,50),(32,50)]]
+G["C"] = [ar(34,50,30,50,-40,-320)]
+G["D"] = [[(0,0),(0,100)], [(0,0),(26,0)] + ar(26,50,32,50,-90,90)[1:] + [(0,100)]]
+G["E"] = [[(54,0),(0,0),(0,100),(54,100)], [(0,50),(40,50)]]
+G["F"] = [[(54,0),(0,0),(0,100)], [(0,48),(40,48)]]
+G["G"] = [ar(34,50,30,50,-40,-320) + [(58,56),(34,56)]]
+G["H"] = [[(0,0),(0,100)], [(56,0),(56,100)], [(0,50),(56,50)]]
+G["I"] = [[(0,0),(0,100)]]
+G["J"] = [[(46,0),(46,72)] + ar(26,72,20,28,0,180)[1:]]
+G["K"] = [[(0,0),(0,100)], [(54,0),(2,52),(54,100)]]
+G["L"] = [[(0,0),(0,100),(52,100)]]
+G["M"] = [[(0,100),(0,0),(34,60),(68,0),(68,100)]]
+G["N"] = [[(0,100),(0,0),(56,100),(56,0)]]
+G["O"] = [ar(32,50,31,50,0,360)]
+G["P"] = [[(0,100),(0,0),(30,0)] + ar(30,25,26,25,-90,90)[1:] + [(0,50)]]
+G["Q"] = G["O"] + [[(38,74),(64,108)]]
+G["R"] = G["P"] + [[(26,50),(58,100)]]
+G["S"] = [ar(30,25,26,25,-30,-270) + ar(30,75,28,25,-90,150)[1:]]
+G["T"] = [[(0,0),(60,0)], [(30,0),(30,100)]]
+G["U"] = [[(0,0),(0,66)] + ar(28,66,28,34,180,0)[1:] + [(56,0)]]
+G["V"] = [[(0,0),(30,100),(60,0)]]
+G["W"] = [[(0,0),(17,100),(34,24),(51,100),(68,0)]]
+G["X"] = [[(0,0),(58,100)], [(58,0),(0,100)]]
+G["Y"] = [[(0,0),(30,52),(60,0)], [(30,52),(30,100)]]
+G["Z"] = [[(0,0),(56,0),(0,100),(56,100)]]
+# digits
+G["0"] = [ar(28,50,26,50,0,360)]
+G["1"] = [[(6,26),(30,0),(30,100)]]
+G["2"] = [ar(28,28,26,28,165,400) + [(0,100),(56,100)]]
+G["3"] = [ar(26,25,24,25,200,450) + ar(26,75,28,25,270,520)[1:]]
+G["4"] = [[(44,0),(0,68),(58,68)], [(44,0),(44,100)]]
+G["5"] = [[(52,0),(6,0),(4,46),(12,49)] + ar(28,72,28,28,238,520)[1:]]
+G["6"] = [sp([(48,4),(26,12),(8,40),(2,70)]) + ar(28,70,26,30,180,-180)[1:]]
+G["7"] = [[(0,0),(56,0),(18,100)]]
+G["8"] = [ar(28,25,22,25,0,360), ar(28,75,27,25,0,360)]
+G["9"] = rot(G["6"], 28, 50)
+# lowercase
+G["a"] = [ar(24,72,24,28,0,360), [(48,44),(48,100)]]
+G["b"] = [[(0,0),(0,100)], ar(24,72,24,28,0,360)]
+G["c"] = [ar(26,72,24,28,-45,-315)]
+G["d"] = [[(48,0),(48,100)], ar(24,72,24,28,0,360)]
+G["e"] = [[(1,72),(49,72)] + ar(25,72,24,28,0,-315)[1:]]
+G["f"] = [[(14,100),(14,18)] + ar(32,18,18,18,180,305)[1:], [(0,44),(32,44)]]
+G["g"] = [ar(24,72,24,28,0,360), [(48,44),(48,98)] + ar(26,98,22,16,0,160)[1:]]
+G["h"] = [[(0,0),(0,100)], ar(24,68,24,24,180,360) + [(48,100)]]
+G["i"] = [[(24,44),(24,100)], D(24,16)]
+G["j"] = [[(28,44),(28,98)] + ar(12,98,16,16,0,150)[1:], D(28,16)]
+G["k"] = [[(0,0),(0,100)], [(46,44),(2,76),(48,100)]]
+G["l"] = [[(14,0),(14,100)]]
+G["m"] = [[(0,44),(0,100)], ar(17,62,17,18,180,360) + [(34,100)], ar(51,62,17,18,180,360) + [(68,100)]]
+G["n"] = [[(0,44),(0,100)], ar(24,68,24,24,180,360) + [(48,100)]]
+G["o"] = [ar(25,72,25,28,0,360)]
+G["p"] = [[(0,44),(0,114)], ar(24,72,24,28,0,360)]
+G["q"] = [[(48,44),(48,114)], ar(24,72,24,28,0,360)]
+G["r"] = [[(0,44),(0,100)], ar(24,68,24,24,180,300)]
+G["s"] = [ar(24,58,22,14,-30,-270) + ar(24,86,24,14,-90,150)[1:]]
+G["t"] = [[(16,12),(16,88)] + ar(34,88,18,12,180,45)[1:], [(0,44),(40,44)]]
+G["u"] = [[(0,44),(0,76)] + ar(24,76,24,24,180,0)[1:], [(48,44),(48,100)]]
+G["v"] = [[(0,44),(26,100),(52,44)]]
+G["w"] = [[(0,44),(14,100),(30,56),(46,100),(60,44)]]
+G["x"] = [[(0,44),(48,100)], [(48,44),(0,100)]]
+G["y"] = [[(0,44),(27,100)], [(52,44),(12,114)]]
+G["z"] = [[(0,44),(48,44),(0,100),(48,100)]]
+# symbols
+G["!"] = [[(0,0),(0,66)], D(0,94)]
+G['"'] = [[(0,0),(0,28)], [(20,0),(20,28)]]
+G["#"] = [[(14,0),(8,100)], [(44,0),(38,100)], [(0,34),(52,34)], [(0,66),(52,66)]]
+G["$"] = [ar(30,29,24,21,-30,-270) + ar(30,71,26,21,-90,150)[1:], [(30,0),(30,100)]]
+G["%"] = [ar(12,18,12,16,0,360), ar(48,82,12,16,0,360), [(54,0),(6,100)]]
+G["&"] = [sp([(56,100),(26,62),(8,34),(14,6),(32,0),(46,10),(44,30),(16,58),(4,80),(16,98),(36,96),(52,70)])]
+G["'"] = [[(0,0),(0,28)]]
+G["("] = [ar(46,50,40,66,230,130)]
+G[")"] = mx(G["("], 46)
+G["*"] = [[(26 + 22 * math.cos(math.radians(a)), 30 + 22 * math.sin(math.radians(a))), (26 - 22 * math.cos(math.radians(a)), 30 - 22 * math.sin(math.radians(a)))] for a in (90, 30, 150)]
+G["+"] = [[(0,56),(56,56)], [(28,28),(28,84)]]
+G[","] = [[(4,92),(-4,112)]]
+G["-"] = [[(0,58),(44,58)]]
+G["."] = [D(0,94)]
+G["/"] = [[(46,0),(0,100)]]
+G[":"] = [D(0,48), D(0,94)]
+G[";"] = [D(0,48), [(4,86),(-4,108)]]
+G["<"] = [[(50,20),(0,56),(50,92)]]
+G["="] = [[(0,38),(52,38)], [(0,70),(52,70)]]
+G[">"] = mx(G["<"], 50)
+G["?"] = [ar(28,27,25,27,200,420) + [(28,64),(28,76)], D(28,98)]
+G["@"] = [ar(28,50,12,14,0,360), sp([(40,36),(40,64),(52,66),(58,50),(52,24),(30,6),(8,22),(2,50),(10,78),(34,94),(54,84)])]
+G["["] = [[(18,0),(0,0),(0,100),(18,100)]]
+G["\\"] = [[(0,0),(46,100)]]
+G["]"] = mx(G["["], 18)
+G["^"] = [[(0,36),(26,0),(52,36)]]
+G["_"] = [[(0,106),(56,106)]]
+G["`"] = [[(0,0),(14,22)]]
+G["{"] = [sp([(26,0),(12,2),(12,24),(12,40),(0,50),(12,60),(12,76),(12,98),(26,100)])]
+G["|"] = [[(0,0),(0,108)]]
+G["}"] = mx(G["{"], 26)
+G["~"] = [sp([(0,62),(14,44),(30,60),(46,42)])]
+G["€"] = [ar(34,50,30,46,-40,-320), [(0,38),(40,38)], [(0,62),(40,62)]]
+G["£"] = [sp([(48,14),(36,2),(20,4),(12,22),(14,48),(8,74),(0,100)]), [(0,100),(48,100)], [(0,52),(28,52)]]
+G["¥"] = [[(0,0),(28,50),(56,0)], [(28,50),(28,100)], [(8,62),(48,62)], [(8,80),(48,80)]]
+G["©"] = [ar(32,50,31,48,0,360), ar(34,50,13,18,-45,-315)]
+G["®"] = [ar(32,50,31,48,0,360), [(24,72),(24,28),(34,28)] + ar(34,38,10,10,-90,90)[1:] + [(24,48)], [(34,48),(42,72)]]
+G["™"] = [[(0,0),(22,0)], [(11,0),(11,34)], [(30,34),(30,0),(40,18),(50,0),(50,34)]]
+G["°"] = [ar(14,14,13,13,0,360)]
+G["•"] = [D(0,50)]
+ALL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~€£¥©®™°•"
+assert all(c in G for c in ALL), [c for c in ALL if c not in G]
+
+import math, random
+from PIL import Image, ImageDraw, ImageFilter, ImageChops
+
+S = 3
+T = 100 * S
+KY, Y0, KX = 0.74, 9.0, 0.84
+
+
+def _new():
+    return Image.new("RGBA", (T, T), (0, 0, 0, 0))
+
+
+def _tp(p, cx):
+    return ((50 + (p[0] - cx) * KX) * S, (Y0 + p[1] * KY) * S)
+
+
+def _dense(pts, step):
+    out = [pts[0]]
+    for a, b in zip(pts, pts[1:]):
+        d = math.hypot(b[0] - a[0], b[1] - a[1])
+        n = max(1, int(d / step))
+        for k in range(1, n + 1):
+            out.append((a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n))
+    return out
+
+
+def _length(pts):
+    return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
+
+
+def _tang(pts, i):
+    a = pts[max(0, i - 1)]
+    b = pts[min(len(pts) - 1, i + 1)]
+    d = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
+    return (b[0] - a[0]) / d, (b[1] - a[1]) / d
+
+
+def _split(pts, maxlen, corner):
+    """polyline → pieces (broken at corners sharper than `corner` degrees and every `maxlen` px)."""
+    pieces, cur = [], [pts[0]]
+    for i in range(1, len(pts)):
+        cur.append(pts[i])
+        brk = False
+        if i < len(pts) - 1 and corner:
+            a, b, c = pts[i - 1], pts[i], pts[i + 1]
+            a1 = math.atan2(b[1] - a[1], b[0] - a[0])
+            a2 = math.atan2(c[1] - b[1], c[0] - b[0])
+            d = abs((math.degrees(a2 - a1) + 180) % 360 - 180)
+            brk = d > corner
+        if brk:
+            pieces.append(cur)
+            cur = [pts[i]]
+    pieces.append(cur)
+    out = []
+    for pc in pieces:
+        L = _length(pc)
+        n = max(1, round(L / maxlen)) if maxlen else 1
+        if n == 1:
+            out.append(pc)
+            continue
+        dp = _dense(pc, 1.5)
+        tot = _length(dp)
+        acc, start = 0.0, 0
+        for k in range(1, n + 1):
+            tgt = tot * k / n
+            j = start
+            while j < len(dp) - 1 and acc < tgt:
+                acc += math.hypot(dp[j + 1][0] - dp[j][0], dp[j + 1][1] - dp[j][1])
+                j += 1
+            out.append(dp[start:j + 1] if k < n else dp[start:])
+            start = j
+    return [p for p in out if len(p) >= 2]
+
+
+def _line(d, pts, w, fill):
+    w = max(1, int(round(w)))
+    d.line(pts, fill=fill, width=w, joint="curve")
+    r = w / 2.0
+    for p in (pts[0], pts[-1]):
+        d.ellipse((p[0] - r, p[1] - r, p[0] + r, p[1] + r), fill=fill)
+
+
+def _off(pts, dx, dy):
+    return [(x + dx, y + dy) for x, y in pts]
+
+
+def _disc(d, p, r, fill, outline=None, ow=0):
+    d.ellipse((p[0] - r, p[1] - r, p[0] + r, p[1] + r), fill=fill, outline=outline, width=int(ow))
+
+
+def _clip(layer, mask_img):
+    a = ImageChops.multiply(layer.getchannel("A"), mask_img.getchannel("A"))
+    layer.putalpha(a)
+    return layer
+
+
+def _blur(im, r):
+    return im.filter(ImageFilter.GaussianBlur(r))
+
+
+def _tube(pts, w, outline, base, shade, light, ow=2.2, hl=0.28, sh=0.40, spec=None):
+    """a shaded round tube along the path (hi-res layer)."""
+    im = _new()
+    d = ImageDraw.Draw(im)
+    _line(d, pts, (w + ow * 2) * S, outline)
+    body = _new()
+    _line(ImageDraw.Draw(body), pts, w * S, base)
+    if shade:
+        s = _new()
+        _line(ImageDraw.Draw(s), _off(pts, 0.10 * w * S, 0.26 * w * S), w * sh * S * 1.6, shade)
+        body.alpha_composite(_clip(s, body))
+    if light:
+        l = _new()
+        _line(ImageDraw.Draw(l), _off(pts, -0.16 * w * S, -0.22 * w * S), w * hl * S, light)
+        l = _blur(l, 0.6 * S)
+        body.alpha_composite(_clip(l, body))
+    if spec:
+        sp = _new()
+        _line(ImageDraw.Draw(sp), _off(pts, -0.2 * w * S, -0.27 * w * S), w * 0.10 * S, spec)
+        body.alpha_composite(_clip(sp, body))
+    im.alpha_composite(body)
+    return im
+
+
+def _rot_paste(dst, spr, p, ang):
+    r = spr.rotate(-math.degrees(ang), resample=Image.BICUBIC, expand=True)
+    dst.alpha_composite(r, (int(p[0] - r.width / 2), int(p[1] - r.height / 2)))
+
+
+# ───────────────────────────────── styles ─────────────────────────────────
+# each style gets the stroke list (hi-res points) and returns (pieces[RGBA], ties[(owner_index, RGBA)])
+def _ends(pc):
+    a, b = pc[0], pc[1]
+    z, y = pc[-1], pc[-2]
+    t0 = (a[0] - b[0], a[1] - b[1])
+    t1 = (z[0] - y[0], z[1] - y[1])
+    n0, n1 = math.hypot(*t0) or 1, math.hypot(*t1) or 1
+    return (a, (t0[0] / n0, t0[1] / n0)), (z, (t1[0] / n1, t1[1] / n1))
+
+
+def st_bone(pc, k, ctx):
+    """returns (shaft layer, knob layer): the knobs of every bone are drawn above all shafts."""
+    r = 4.7 * S
+    OL, IV, SH, HL = (88, 66, 50, 255), (243, 235, 218, 255), (226, 212, 186, 255), (255, 254, 248, 255)
+    shaft = _tube(pc, 6.6, OL, IV, SH, HL, ow=1.5, hl=0.30, sh=0.30)
+    kn = _new()
+    d = ImageDraw.Draw(kn)
+    cs = []
+    for (p, t) in _ends(pc):
+        nx, ny = -t[1], t[0]
+        for sg in (-1, 1):
+            cs.append((p[0] + nx * sg * r * 0.70 - t[0] * 0.4 * S, p[1] + ny * sg * r * 0.70 - t[1] * 0.4 * S))
+    for c in cs:
+        _disc(d, c, r + 1.3 * S, OL)
+    for c in cs:
+        _disc(d, c, r, IV)
+    for c in cs:
+        _disc(d, (c[0] + 0.8 * S, c[1] + 1.0 * S), r * 0.62, SH)
+        _disc(d, (c[0] - 0.2 * S, c[1] - 0.3 * S), r * 0.82, IV)
+        _disc(d, (c[0] - 1.2 * S, c[1] - 1.4 * S), r * 0.26, HL)
+    return shaft, kn
+
+
+def tie_bone(p, t, ctx):
+    im = _new()
+    d = ImageDraw.Draw(im)
+    nx, ny = -t[1], t[0]
+    L = 5.6 * S
+    a, b = (p[0] - nx * L, p[1] - ny * L), (p[0] + nx * L, p[1] + ny * L)
+    _line(d, [a, b], 3.6 * S, (66, 40, 20, 255))
+    _line(d, [a, b], 2.5 * S, (186, 132, 76, 255))
+    for k in (-0.7, 0.0, 0.7):
+        o = (t[0] * k * S, t[1] * k * S)
+        _line(d, [(p[0] - nx * L * 0.85 + o[0] - t[0] * 0.6 * S, p[1] - ny * L * 0.85 + o[1] - t[1] * 0.6 * S),
+                  (p[0] + nx * L * 0.85 + o[0] + t[0] * 0.6 * S, p[1] + ny * L * 0.85 + o[1] + t[1] * 0.6 * S)], 0.5 * S, (112, 72, 36, 255))
+    _line(d, [(a[0] - t[0] * 0.5 * S, a[1] - t[1] * 0.5 * S), (b[0] - t[0] * 0.5 * S, b[1] - t[1] * 0.5 * S)], 0.6 * S, (236, 196, 144, 220))
+    for sg in (-1, 1):
+        e = (p[0] + nx * L * sg, p[1] + ny * L * sg)
+        _line(d, [e, (e[0] + nx * sg * 2.2 * S + t[0] * 1.6 * S, e[1] + ny * sg * 2.2 * S + t[1] * 1.6 * S)], 1.0 * S, (66, 40, 20, 255))
+    return im
+
+
+def skull(c, size):
+    im = _new()
+    d = ImageDraw.Draw(im)
+    r = size
+    d.ellipse((c[0] - r, c[1] - r * 0.95, c[0] + r, c[1] + r * 0.85), fill=(84, 62, 48, 255))
+    d.rounded_rectangle((c[0] - r * 0.55, c[1] + r * 0.3, c[0] + r * 0.55, c[1] + r * 1.2), radius=r * 0.2, fill=(84, 62, 48, 255))
+    d.ellipse((c[0] - r * 0.86, c[1] - r * 0.82, c[0] + r * 0.86, c[1] + r * 0.74), fill=(240, 232, 214, 255))
+    d.rounded_rectangle((c[0] - r * 0.42, c[1] + r * 0.36, c[0] + r * 0.42, c[1] + r * 1.05), radius=r * 0.15, fill=(240, 232, 214, 255))
+    d.ellipse((c[0] - r * 0.60, c[1] - r * 0.28, c[0] - r * 0.12, c[1] + r * 0.30), fill=(50, 36, 30, 255))
+    d.ellipse((c[0] + r * 0.12, c[1] - r * 0.28, c[0] + r * 0.60, c[1] + r * 0.30), fill=(50, 36, 30, 255))
+    d.polygon([(c[0], c[1] + r * 0.08), (c[0] - r * 0.1, c[1] + r * 0.36), (c[0] + r * 0.1, c[1] + r * 0.36)], fill=(50, 36, 30, 255))
+    for k in (-0.22, 0, 0.22):
+        d.line([(c[0] + r * k, c[1] + r * 0.72), (c[0] + r * k, c[1] + r * 1.0)], fill=(120, 100, 84, 255), width=max(1, int(S * 0.5)))
+    return im
+
+
+def dot_bone(p, ctx):
+    if ctx["ch"] in "ij":
+        return skull(p, 4.8 * S)
+    im = _new()
+    d = ImageDraw.Draw(im)
+    _disc(d, p, 5.0 * S, (88, 66, 50, 255))
+    _disc(d, p, 3.9 * S, (243, 235, 218, 255))
+    _disc(d, (p[0] + 0.8 * S, p[1] + 1.0 * S), 2.5 * S, (214, 199, 170, 255))
+    _disc(d, (p[0] - 0.2 * S, p[1] - 0.3 * S), 3.2 * S, (243, 235, 218, 255))
+    _disc(d, (p[0] - 1.3 * S, p[1] - 1.5 * S), 1.1 * S, (255, 254, 248, 255))
+    return im
+
+
+def st_wood(pc, k, ctx):
+    w = 7.6
+    im = _tube(pc, w, (56, 34, 18, 255), (152, 102, 60, 255), (112, 72, 40, 255), (200, 152, 100, 255), ow=1.6, hl=0.26)
+    d = ImageDraw.Draw(im)
+    rr = random.Random(ctx["seed"] * 31 + k)
+    dp = _dense(pc, 4.2)
+    for i in range(1, len(dp) - 1):
+        tx, ty = _tang(dp, i)
+        nx, ny = -ty, tx
+        o = rr.uniform(-0.28, 0.28) * w * S
+        c = (dp[i][0] + nx * o, dp[i][1] + ny * o)
+        ln = rr.uniform(1.4, 2.8) * S
+        _line(d, [(c[0] - tx * ln, c[1] - ty * ln), (c[0] + tx * ln, c[1] + ty * ln)], 0.8 * S, (96, 60, 32, 255))
+    for (p, t) in _ends(pc):
+        _disc(d, p, w * 0.5 * S, (56, 34, 18, 255))
+        _disc(d, p, w * 0.5 * S - 1.2 * S, (232, 196, 144, 255))
+        _disc(d, p, w * 0.34 * S, None, (182, 134, 84, 255), 0.8 * S)
+        _disc(d, p, w * 0.16 * S, None, (182, 134, 84, 255), 0.8 * S)
+    return im
+
+
+def tie_wood(p, t, ctx):
+    im = _new()
+    d = ImageDraw.Draw(im)
+    _disc(d, p, 3.1 * S, (70, 42, 22, 255))
+    _disc(d, p, 2.2 * S, (110, 70, 38, 255))
+    _disc(d, p, 1.0 * S, (60, 36, 18, 255))
+    return im
+
+
+def st_rope(pc, k, ctx):
+    w = 6.4
+    im = _tube(pc, w, (88, 60, 30, 255), (216, 178, 112, 255), (176, 134, 76, 255), (246, 220, 164, 255), ow=1.3, hl=0.2)
+    d = ImageDraw.Draw(im)
+    body = _new()
+    bd = ImageDraw.Draw(body)
+    dp = _dense(pc, 3.3)
+    for i in range(1, len(dp) - 1):
+        tx, ty = _tang(dp, i)
+        nx, ny = -ty, tx
+        a = (dp[i][0] + nx * w * S * 0.5 - tx * 1.7 * S, dp[i][1] + ny * w * S * 0.5 - ty * 1.7 * S)
+        b = (dp[i][0] - nx * w * S * 0.5 + tx * 1.7 * S, dp[i][1] - ny * w * S * 0.5 + ty * 1.7 * S)
+        bd.line([a, b], fill=(140, 98, 50, 255), width=int(1.3 * S))
+    mask = _new()
+    _line(ImageDraw.Draw(mask), pc, w * S, (255, 255, 255, 255))
+    im.alpha_composite(_clip(body, mask))
+    for (p, t) in _ends(pc):
+        for ang in (-0.5, 0, 0.5):
+            ca, sa = math.cos(ang), math.sin(ang)
+            v = (t[0] * ca - t[1] * sa, t[0] * sa + t[1] * ca)
+            d.line([p, (p[0] + v[0] * 4.2 * S, p[1] + v[1] * 4.2 * S)], fill=(206, 168, 104, 255), width=int(1.1 * S))
+    return im
+
+
+def st_chain(pc, k, ctx):
+    im = _new()
+    f = 1.3
+    dp = _dense(pc, 0.8)
+    step, acc = 7.0 * S, 0.0
+    pts = [(dp[0], 0)]
+    for i in range(1, len(dp)):
+        acc += math.hypot(dp[i][0] - dp[i - 1][0], dp[i][1] - dp[i - 1][1])
+        if acc >= step:
+            acc = 0.0
+            pts.append((dp[i], i))
+    u = S * f
+    sa = Image.new("RGBA", (int(14 * u), int(10 * u)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(sa)
+    cx, cy = sa.width / 2, sa.height / 2
+    d.ellipse((cx - 5.4 * u, cy - 3.4 * u, cx + 5.4 * u, cy + 3.4 * u), fill=(40, 46, 60, 255))
+    d.ellipse((cx - 4.7 * u, cy - 2.7 * u, cx + 4.7 * u, cy + 2.7 * u), fill=(196, 204, 218, 255))
+    d.ellipse((cx - 3.0 * u, cy - 1.3 * u, cx + 3.0 * u, cy + 1.3 * u), fill=(32, 36, 48, 255))
+    d.arc((cx - 4.4 * u, cy - 2.5 * u, cx + 4.4 * u, cy + 2.5 * u), 200, 290, fill=(255, 255, 255, 255), width=max(1, int(0.8 * u)))
+    sb = Image.new("RGBA", sa.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(sb)
+    d.ellipse((cx - 5.4 * u, cy - 1.7 * u, cx + 5.4 * u, cy + 1.7 * u), fill=(40, 46, 60, 255))
+    d.ellipse((cx - 4.8 * u, cy - 1.1 * u, cx + 4.8 * u, cy + 1.1 * u), fill=(160, 168, 184, 255))
+    d.line([(cx - 4 * u, cy - 0.5 * u), (cx + 4 * u, cy - 0.5 * u)], fill=(240, 244, 252, 255), width=max(1, int(0.5 * u)))
+    for j, (p, i) in enumerate(pts):
+        tx, ty = _tang(dp, i)
+        _rot_paste(im, sa if j % 2 == 0 else sb, p, math.atan2(ty, tx))
+    return im
+
+
+BALLOON = [(236, 52, 70), (255, 190, 40), (60, 150, 240), (70, 200, 110), (180, 90, 230), (255, 120, 40)]
+
+
+def st_balloon(pc, k, ctx):
+    c = BALLOON[ctx["si"] % len(BALLOON)]
+    dk = tuple(int(v * 0.52) for v in c) + (255,)
+    sh = tuple(int(v * 0.74) for v in c) + (255,)
+    im = _tube(pc, 9.6, dk, c + (255,), sh, (255, 255, 255, 215), ow=1.4, hl=0.24, sh=0.34, spec=(255, 255, 255, 255))
+    d = ImageDraw.Draw(im)
+    (p, t) = _ends(pc)[0]
+    nx, ny = -t[1], t[0]
+    tri = [(p[0] + t[0] * 1.5 * S, p[1] + t[1] * 1.5 * S), (p[0] + t[0] * 5.0 * S + nx * 2.3 * S, p[1] + t[1] * 5.0 * S + ny * 2.3 * S),
+           (p[0] + t[0] * 5.0 * S - nx * 2.3 * S, p[1] + t[1] * 5.0 * S - ny * 2.3 * S)]
+    d.polygon(tri, fill=sh, outline=dk)
+    return im
+
+
+def st_neon(pc, k, ctx):
+    im = _new()
+    glow = _new()
+    _line(ImageDraw.Draw(glow), pc, 15 * S, (255, 60, 160, 190))
+    im.alpha_composite(_blur(glow, 4.2 * S))
+    d = ImageDraw.Draw(im)
+    _line(d, pc, 7.6 * S, (30, 34, 52, 255))
+    _line(d, pc, 6.0 * S, (70, 76, 102, 255))
+    _line(d, pc, 4.4 * S, (255, 70, 170, 255))
+    _line(d, pc, 2.2 * S, (255, 226, 244, 255))
+    for (p, t) in _ends(pc):
+        _disc(d, p, 3.4 * S, (40, 44, 62, 255))
+        _disc(d, p, 2.2 * S, (90, 96, 124, 255))
+    return im
+
+
+def st_gold(pc, k, ctx):
+    return _tube(pc, 8.6, (92, 58, 6, 255), (224, 168, 30, 255), (158, 104, 10, 255), (255, 238, 156, 255), ow=1.5, hl=0.3, spec=(255, 255, 255, 255))
+
+
+def tie_gold(p, t, ctx):
+    im = _new()
+    d = ImageDraw.Draw(im)
+    nx, ny = -t[1], t[0]
+    L = 6.4 * S
+    a, b = (p[0] - nx * L, p[1] - ny * L), (p[0] + nx * L, p[1] + ny * L)
+    _line(d, [a, b], 4.6 * S, (92, 58, 6, 255))
+    _line(d, [a, b], 3.2 * S, (232, 178, 40, 255))
+    _line(d, [(a[0] - t[0] * S * 0.6, a[1] - t[1] * S * 0.6), (b[0] - t[0] * S * 0.6, b[1] - t[1] * S * 0.6)], 0.9 * S, (255, 242, 178, 255))
+    _disc(d, p, 1.0 * S, (92, 58, 6, 255))
+    return im
+
+
+def st_candy(pc, k, ctx):
+    w = 8.6
+    im = _new()
+    mask = _new()
+    _line(ImageDraw.Draw(mask), pc, w * S, (255, 255, 255, 255))
+    _line(ImageDraw.Draw(im), pc, (w + 2.8) * S, (150, 18, 44, 255))
+    st = _new()
+    sd = ImageDraw.Draw(st)
+    dp = _dense(pc, 1.0)
+    seg = 4.4 * S
+    acc, start, col = 0.0, 0, 0
+    for i in range(1, len(dp)):
+        acc += math.hypot(dp[i][0] - dp[i - 1][0], dp[i][1] - dp[i - 1][1])
+        if acc >= seg or i == len(dp) - 1:
+            part = dp[start:i + 1]
+            ti = _tang(part, 0)
+            nx, ny = -ti[1], ti[0]
+            top, bot = [], []
+            for q in part:
+                top.append((q[0] + nx * w * S * 0.8 + ti[0] * 2.4 * S, q[1] + ny * w * S * 0.8 + ti[1] * 2.4 * S))
+                bot.append((q[0] - nx * w * S * 0.8 - ti[0] * 2.4 * S, q[1] - ny * w * S * 0.8 - ti[1] * 2.4 * S))
+            sd.polygon(top + bot[::-1], fill=((236, 40, 70, 255) if col == 0 else (255, 255, 255, 255)))
+            col ^= 1
+            acc, start = 0.0, i
+    im.alpha_composite(_clip(st, mask))
+    hl = _new()
+    _line(ImageDraw.Draw(hl), _off(pc, -1.4 * S, -1.8 * S), 2.2 * S, (255, 255, 255, 200))
+    im.alpha_composite(_clip(_blur(hl, 0.5 * S), mask))
+    sh = _new()
+    _line(ImageDraw.Draw(sh), _off(pc, 1.6 * S, 2.2 * S), 2.8 * S, (120, 10, 40, 120))
+    im.alpha_composite(_clip(sh, mask))
+    return im
+
+
+def st_bamboo(pc, k, ctx):
+    w = 8.0
+    im = _tube(pc, w, (38, 86, 34, 255), (124, 188, 76, 255), (84, 150, 52, 255), (200, 238, 150, 255), ow=1.4, hl=0.26)
+    return im
+
+
+def tie_bamboo(p, t, ctx):
+    im = _new()
+    d = ImageDraw.Draw(im)
+    nx, ny = -t[1], t[0]
+    L = 5.6 * S
+    a, b = (p[0] - nx * L, p[1] - ny * L), (p[0] + nx * L, p[1] + ny * L)
+    _line(d, [a, b], 4.0 * S, (38, 86, 34, 255))
+    _line(d, [a, b], 2.8 * S, (168, 214, 104, 255))
+    _line(d, [(a[0] + t[0] * 0.7 * S, a[1] + t[1] * 0.7 * S), (b[0] + t[0] * 0.7 * S, b[1] + t[1] * 0.7 * S)], 0.8 * S, (230, 248, 190, 255))
+    ang = math.atan2(ny, nx) + 0.5
+    for sg in (1,):
+        lf = Image.new("RGBA", (int(11 * S), int(6 * S)), (0, 0, 0, 0))
+        ld = ImageDraw.Draw(lf)
+        ld.ellipse((0, 0.5 * S, 10.5 * S, 5.5 * S), fill=(64, 150, 58, 255), outline=(34, 96, 36, 255), width=int(0.7 * S))
+        ld.line([(1 * S, 3 * S), (9.5 * S, 3 * S)], fill=(150, 210, 110, 255), width=int(0.6 * S))
+        _rot_paste(im, lf, (p[0] + math.cos(ang) * 6.6 * S, p[1] + math.sin(ang) * 6.6 * S), ang)
+    return im
+
+
+def st_ice(pc, k, ctx):
+    im = _tube(pc, 8.8, (64, 128, 196, 255), (170, 224, 252, 255), (128, 192, 240, 255), (240, 252, 255, 255), ow=1.4, hl=0.3, spec=(255, 255, 255, 255))
+    d = ImageDraw.Draw(im)
+    rr = random.Random(ctx["seed"] * 7 + k)
+    dp = _dense(pc, 7)
+    for i in range(1, len(dp) - 1):
+        tx, ty = _tang(dp, i)
+        if abs(ty) < 0.5 and rr.random() < 0.55:
+            p = dp[i]
+            d.polygon([(p[0] - 1.6 * S, p[1] + 3.8 * S), (p[0] + 1.6 * S, p[1] + 3.8 * S), (p[0], p[1] + rr.uniform(8, 11) * S)],
+                      fill=(190, 232, 252, 255), outline=(64, 128, 196, 255))
+    for i in range(2, len(dp) - 1, 2):
+        if rr.random() < 0.5:
+            p = dp[i]
+            r1, r2 = 2.4 * S, 0.5 * S
+            d.polygon([(p[0], p[1] - r1), (p[0] + r2, p[1] - r2), (p[0] + r1, p[1]), (p[0] + r2, p[1] + r2), (p[0], p[1] + r1),
+                       (p[0] - r2, p[1] + r2), (p[0] - r1, p[1]), (p[0] - r2, p[1] - r2)], fill=(255, 255, 255, 255))
+    return im
+
+
+def _along(pc, step):
+    dp = _dense(pc, 0.8)
+    out, acc = [(dp[0], 0)], 0.0
+    for i in range(1, len(dp)):
+        acc += math.hypot(dp[i][0] - dp[i - 1][0], dp[i][1] - dp[i - 1][1])
+        if acc >= step:
+            acc = 0.0
+            out.append((dp[i], i))
+    return out, dp
+
+
+def st_pearls(pc, k, ctx):
+    im = _new()
+    d = ImageDraw.Draw(im)
+    pts, dp = _along(pc, 7.6 * S)
+    _line(d, pc, 1.4 * S, (150, 120, 100, 255))
+    for p, i in pts:
+        r = 4.4 * S
+        _disc(d, p, r + 0.8 * S, (140, 112, 124, 255))
+        _disc(d, p, r, (252, 246, 244, 255))
+        _disc(d, (p[0] + 0.9 * S, p[1] + 1.2 * S), r * 0.62, (230, 214, 220, 255))
+        _disc(d, (p[0] - 0.3 * S, p[1] - 0.4 * S), r * 0.78, (253, 249, 247, 255))
+        _disc(d, (p[0] - 1.5 * S, p[1] - 1.7 * S), 1.3 * S, (255, 255, 255, 255))
+    return im
+
+
+GEMS = [(230, 40, 70), (50, 130, 240), (40, 190, 100), (250, 190, 30), (170, 80, 230), (250, 110, 40)]
+
+
+def st_gems(pc, k, ctx):
+    im = _new()
+    d = ImageDraw.Draw(im)
+    pts, dp = _along(pc, 8.4 * S)
+    for j, (p, i) in enumerate(pts):
+        c = GEMS[(j + ctx["si"] * 2) % len(GEMS)]
+        r = 4.7 * S
+        dk = tuple(int(v * 0.45) for v in c)
+        lt = tuple(min(255, int(v * 0.55 + 140)) for v in c)
+        oct_ = [(p[0] + r * math.cos(math.radians(22.5 + 45 * a)), p[1] + r * math.sin(math.radians(22.5 + 45 * a))) for a in range(8)]
+        d.polygon(oct_, fill=dk + (255,))
+        inn = [(p[0] + r * 0.86 * math.cos(math.radians(22.5 + 45 * a)), p[1] + r * 0.86 * math.sin(math.radians(22.5 + 45 * a))) for a in range(8)]
+        d.polygon(inn, fill=c + (255,))
+        tbl = [(p[0] + r * 0.45 * math.cos(math.radians(22.5 + 45 * a)), p[1] + r * 0.45 * math.sin(math.radians(22.5 + 45 * a))) for a in range(8)]
+        d.polygon(tbl, fill=lt + (255,))
+        for a in range(0, 8, 2):
+            d.line([inn[a], tbl[a]], fill=dk + (255,), width=max(1, int(0.5 * S)))
+        d.polygon([(p[0] - 2.2 * S, p[1] - 3.0 * S), (p[0] - 0.4 * S, p[1] - 3.2 * S), (p[0] - 1.6 * S, p[1] - 1.2 * S)], fill=(255, 255, 255, 230))
+    return im
+
+
+def st_stars(pc, k, ctx):
+    return _shapes(pc, ctx, "star")
+
+
+def st_hearts(pc, k, ctx):
+    return _shapes(pc, ctx, "heart")
+
+
+def st_flowers(pc, k, ctx):
+    return _shapes(pc, ctx, "flower")
+
+
+def _shapes(pc, ctx, kind):
+    im = _new()
+    d = ImageDraw.Draw(im)
+    pts, dp = _along(pc, 8.2 * S)
+    for j, (p, i) in enumerate(pts):
+        if kind == "star":
+            r1, r2 = 5.6 * S, 2.4 * S
+            v = [(p[0] + (r1 if a % 2 == 0 else r2) * math.cos(math.radians(-90 + 36 * a)), p[1] + (r1 if a % 2 == 0 else r2) * math.sin(math.radians(-90 + 36 * a))) for a in range(10)]
+            d.polygon(v, fill=(255, 204, 40, 255), outline=(176, 108, 0, 255))
+            inn = [(p[0] + (r1 * 0.55 if a % 2 == 0 else r2 * 0.6) * math.cos(math.radians(-90 + 36 * a)) - 0.5 * S, p[1] + (r1 * 0.55 if a % 2 == 0 else r2 * 0.6) * math.sin(math.radians(-90 + 36 * a)) - 0.5 * S) for a in range(10)]
+            d.polygon(inn, fill=(255, 236, 140, 255))
+        elif kind == "heart":
+            col = [(240, 50, 100), (255, 110, 160), (230, 40, 70)][j % 3]
+            r = 3.1 * S
+            dk = tuple(int(c * 0.5) for c in col) + (255,)
+            for (cx, cy) in ((p[0] - 2.4 * S, p[1] - 1.2 * S), (p[0] + 2.4 * S, p[1] - 1.2 * S)):
+                _disc(d, (cx, cy), r + 0.7 * S, dk)
+            d.polygon([(p[0] - 5.5 * S, p[1] - 0.2 * S), (p[0] + 5.5 * S, p[1] - 0.2 * S), (p[0], p[1] + 5.8 * S)], fill=dk)
+            for (cx, cy) in ((p[0] - 2.4 * S, p[1] - 1.2 * S), (p[0] + 2.4 * S, p[1] - 1.2 * S)):
+                _disc(d, (cx, cy), r, col + (255,))
+            d.polygon([(p[0] - 5.0 * S, p[1] - 0.1 * S), (p[0] + 5.0 * S, p[1] - 0.1 * S), (p[0], p[1] + 5.0 * S)], fill=col + (255,))
+            _disc(d, (p[0] - 2.8 * S, p[1] - 2.0 * S), 0.9 * S, (255, 255, 255, 230))
+        else:
+            col = [(255, 130, 180), (255, 255, 255), (255, 170, 60), (190, 140, 255)][j % 4]
+            dk = tuple(int(c * 0.55) for c in col) + (255,)
+            for a in range(5):
+                c = (p[0] + 3.2 * S * math.cos(math.radians(72 * a - 90)), p[1] + 3.2 * S * math.sin(math.radians(72 * a - 90)))
+                _disc(d, c, 2.5 * S, col + (255,), dk, 0.6 * S)
+            _disc(d, p, 2.0 * S, (255, 214, 60, 255), (200, 140, 0, 255), 0.5 * S)
+    return im
+
+
+def st_vine(pc, k, ctx):
+    im = _tube(pc, 3.4, (24, 80, 34, 255), (60, 140, 62, 255), None, (140, 210, 120, 255), ow=1.0, hl=0.3)
+    d = ImageDraw.Draw(im)
+    pts, dp = _along(pc, 9.5 * S)
+    for j, (p, i) in enumerate(pts[1:], 1):
+        tx, ty = _tang(dp, i)
+        side = 1 if j % 2 else -1
+        ang = math.atan2(ty, tx) + side * 0.95
+        lf = Image.new("RGBA", (int(11 * S), int(6 * S)), (0, 0, 0, 0))
+        ld = ImageDraw.Draw(lf)
+        ld.ellipse((0, 0.4 * S, 10.8 * S, 5.6 * S), fill=(92, 192, 80, 255), outline=(30, 100, 40, 255), width=int(0.7 * S))
+        ld.line([(1 * S, 3 * S), (10 * S, 3 * S)], fill=(190, 240, 150, 255), width=max(1, int(0.6 * S)))
+        _rot_paste(im, lf, (p[0] + math.cos(ang) * 5.4 * S, p[1] + math.sin(ang) * 5.4 * S), ang)
+    for (p, t) in _ends(pc):
+        _disc(d, p, 2.4 * S, (255, 130, 170, 255), (170, 40, 90, 255), 0.6 * S)
+    return im
+
+
+def st_lightning(pc, k, ctx):
+    rr = random.Random(ctx["seed"] * 13 + k)
+    dp = _dense(pc, 3.6 * S)
+    zz = [dp[0]]
+    for i in range(1, len(dp) - 1):
+        tx, ty = _tang(dp, i)
+        o = rr.uniform(-2.6, 2.6) * S
+        zz.append((dp[i][0] - ty * o, dp[i][1] + tx * o))
+    zz.append(dp[-1])
+    im = _new()
+    g = _new()
+    _line(ImageDraw.Draw(g), zz, 11 * S, (70, 140, 255, 200))
+    im.alpha_composite(_blur(g, 3.6 * S))
+    d = ImageDraw.Draw(im)
+    _line(d, zz, 4.4 * S, (60, 130, 255, 255))
+    _line(d, zz, 2.2 * S, (170, 220, 255, 255))
+    _line(d, zz, 1.0 * S, (255, 255, 255, 255))
+    for i in range(2, len(zz) - 2, 3):
+        if rr.random() < 0.55:
+            p = zz[i]
+            a = rr.uniform(0, 2 * math.pi)
+            q = (p[0] + math.cos(a) * 5 * S, p[1] + math.sin(a) * 5 * S)
+            _line(d, [p, q], 1.2 * S, (170, 220, 255, 255))
+    return im
+
+
+# key: (piece fn, tie fn, dot fn, max piece length (px @1x), corner break°, tie rule, mono, base hue 0..1)
+STYLES = {
+    "bone": (st_bone, tie_bone, dot_bone, 40, 28, "joint", True, 0.10),
+    "wood": (st_wood, tie_wood, None, 46, 28, "joint", False, 0.07),
+    "rope": (st_rope, None, None, 0, 0, None, True, 0.10),
+    "chain": (st_chain, None, None, 34, 0, None, True, 0.60),
+    "balloon": (st_balloon, None, None, 0, 0, None, False, 0.98),
+    "neon": (st_neon, None, None, 0, 0, None, False, 0.90),
+    "gold": (st_gold, tie_gold, None, 52, 28, "joint", False, 0.12),
+    "candy": (st_candy, None, None, 0, 0, None, False, 0.98),
+    "bamboo": (st_bamboo, tie_bamboo, None, 26, 28, "joint", False, 0.28),
+    "ice": (st_ice, None, None, 0, 0, None, False, 0.55),
+    "pearls": (st_pearls, None, None, 34, 0, None, True, 0.0),
+    "gems": (st_gems, None, None, 34, 0, None, False, 0.0),
+    "stars": (st_stars, None, None, 34, 0, None, False, 0.12),
+    "hearts": (st_hearts, None, None, 34, 0, None, False, 0.96),
+    "flowers": (st_flowers, None, None, 34, 0, None, False, 0.0),
+    "vine": (st_vine, None, None, 0, 0, None, False, 0.33),
+    "lightning": (st_lightning, None, None, 0, 0, None, False, 0.60),
+}
+STYLE_KEYS = tuple(STYLES)
+CHARS = frozenset(G)
+
+_CACHE = {}
+
+
+def _hsv(im, dh=0, floor=0, seth=None):
+    a = im.getchannel("A")
+    h, s, v = im.convert("RGB").convert("HSV").split()
+    if seth is not None:
+        h = h.point([seth] * 256)
+    elif dh:
+        h = h.point([(i + dh) % 256 for i in range(256)])
+    if floor:
+        s = s.point([max(i, floor) for i in range(256)])
+    out = Image.merge("HSV", (h, s, v)).convert("RGB")
+    out.putalpha(a)
+    return out
+
+
+def _seg_x(p1, p2, p3, p4):
+    def cr(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    d1, d2, d3, d4 = cr(p3, p4, p1), cr(p3, p4, p2), cr(p1, p2, p3), cr(p1, p2, p4)
+    return d1 * d2 < 0 and d3 * d4 < 0
+
+
+def _down(im, sz):
+    return im.convert("RGBa").resize((sz, sz), Image.LANCZOS).convert("RGBA")
+
+
+def build(ch, style, k=1.0, cy=50.0, seed=0):
+    """→ {"img": RGBA 100×100, "parts": [(RGBA 100×100, (cx, cy))...], "hue0", "mono"} for one character."""
+    key = (ch, style, round(k, 2), round(cy, 1))
+    if key in _CACHE:
+        return _CACHE[key]
+    fn, tie, dotfn, ml, cor, rule, mono, hue0 = STYLES[style]
+    strokes = G[ch]
+    xs = [p[0] for s in strokes for p in s]
+    cx = (min(xs) + max(xs)) / 2
+    ctx = {"seed": seed + ord(ch), "si": 0, "ch": ch}
+    pieces, ptsets, ties, dens = [], [], [], []
+    for si, s in enumerate(strokes):
+        ctx["si"] = si
+        if len(s) == 1:
+            p = _tp(s[0], cx)
+            if dotfn:
+                pieces.append(dotfn(p, ctx))
+            else:
+                im = _new()
+                d = ImageDraw.Draw(im)
+                _disc(d, p, 4.2 * S, (240, 240, 240, 255), (60, 60, 60, 255), 1.2 * S)
+                pieces.append(im)
+            ptsets.append([p])
+            dens.append(None)
+            continue
+        pts = [_tp(p, cx) for p in s]
+        dp = _dense(pts, 2.0)
+        dens.append((pts, dp))
+        pcs = _split(dp, ml * S, cor) if ml else [dp]
+        for j, pc in enumerate(pcs):
+            pieces.append(fn(pc, len(pieces), ctx))
+            ptsets.append(pc)
+            if j > 0:
+                ties.append((pc[0], _tang(pc, 0)))
+    if tie and rule == "joint":
+        ds = [d for d in dens if d]
+        for i, (pa, da) in enumerate(ds):
+            for end in (0, -1):
+                p = da[end]
+                for j, (pb, db) in enumerate(ds):
+                    if i != j and any(math.hypot(p[0] - q[0], p[1] - q[1]) < 3.8 * S for q in db[::3]):
+                        t = _tang(da, 0 if end == 0 else len(da) - 1)
+                        ties.append((p, (-t[0], -t[1]) if end == 0 else t))
+                        break
+            for j in range(i + 1, len(ds)):
+                pb = ds[j][0]
+                done = False
+                for a in range(len(pa) - 1):
+                    for b in range(len(pb) - 1):
+                        if _seg_x(pa[a], pa[a + 1], pb[b], pb[b + 1]):
+                            x = ((pa[a][0] + pa[a + 1][0]) / 2, (pa[a][1] + pa[a + 1][1]) / 2)
+                            d_ = math.hypot(pa[a + 1][0] - pa[a][0], pa[a + 1][1] - pa[a][1]) or 1
+                            ties.append((x, ((pa[a + 1][0] - pa[a][0]) / d_, (pa[a + 1][1] - pa[a][1]) / d_)))
+                            done = True
+                            break
+                    if done:
+                        break
+    keep = []
+    for p, t in ties:
+        if all(math.hypot(p[0] - q[0], p[1] - q[1]) > 6 * S for q, _t in keep):
+            keep.append((p, t))
+    tl = [(tie(p, t, ctx), p) for p, t in keep] if tie else []
+    owner = []
+    for tim, p in tl:
+        best, bi = 1e9, 0
+        for i, ps in enumerate(ptsets):
+            dd = min(math.hypot(p[0] - q[0], p[1] - q[1]) for q in ps[::4] + [ps[-1]])
+            if dd < best:
+                best, bi = dd, i
+        owner.append(bi)
+    # static picture: every layer 0, then every layer 1 …, then the ties
+    out = _new()
+    nl = max((len(p) if isinstance(p, tuple) else 1) for p in pieces)
+    for li in range(nl):
+        for p in pieces:
+            ls = p if isinstance(p, tuple) else (p,)
+            if li < len(ls):
+                out.alpha_composite(ls[li])
+    for tim, p in tl:
+        out.alpha_composite(tim)
+    # parts (≤ 8 groups of neighbouring pieces)
+    NG = 8
+    gs = max(1, math.ceil(len(pieces) / NG))
+    groups = []
+    for g0 in range(0, len(pieces), gs):
+        spr = _new()
+        idx = range(g0, min(len(pieces), g0 + gs))
+        for li in range(nl):
+            for i in idx:
+                p = pieces[i]
+                ls = p if isinstance(p, tuple) else (p,)
+                if li < len(ls):
+                    spr.alpha_composite(ls[li])
+        for (tim, p), o in zip(tl, owner):
+            if o in idx:
+                spr.alpha_composite(tim)
+        groups.append(spr)
+    sz = max(12, int(round(100 * k)))
+    ox, oy = int(round(50 - sz / 2)), int(round(cy - sz / 2))
+
+    def fin(im):
+        c = Image.new("RGBA", (100, 100), (0, 0, 0, 0))
+        c.paste(_down(im, sz), (ox, oy))
+        return c
+    img = fin(out)
+    parts = []
+    for g in groups:
+        c = fin(g)
+        bb = c.getchannel("A").getbbox()
+        parts.append((c, ((bb[0] + bb[2]) / 2.0, (bb[1] + bb[3]) / 2.0) if bb else (50.0, 50.0)))
+    res = {"img": img, "parts": parts, "hue0": hue0, "mono": mono}
+    if len(_CACHE) > 700:
+        _CACHE.clear()
+    _CACHE[key] = res
+    return res
+'''
+
+_OBJ_MOD = None
+
+
+def _obj_mod():
+    """The object-letter engine (source above) compiled once into its own namespace."""
+    global _OBJ_MOD
+    if _OBJ_MOD is None:
+        import types
+        m = types.ModuleType("jt_objl")
+        exec(compile(_OBJ_SRC, "<objl>", "exec"), m.__dict__)
+        _OBJ_MOD = m
+    return _OBJ_MOD
+
+
+# key, emoji, ku, en, ar   (the "font" of the letters studio — every one is a different material)
+OBJ_FONTS = [
+    ("obj_bone",      "🦴", "ئێسک", "Bones", "عظام"),
+    ("obj_wood",      "🪵", "دار", "Wood logs", "خشب"),
+    ("obj_rope",      "🪢", "پەت", "Rope", "حبل"),
+    ("obj_chain",     "⛓", "زنجیر", "Chains", "سلاسل"),
+    ("obj_balloon",   "🎈", "بالۆن", "Balloons", "بالونات"),
+    ("obj_neon",      "💡", "تیوبی نیۆن", "Neon tubes", "أنابيب نيون"),
+    ("obj_gold",      "🔱", "بۆری زێڕ", "Gold pipes", "أنابيب ذهبية"),
+    ("obj_candy",     "🍭", "شیرینی", "Candy cane", "حلوى"),
+    ("obj_bamboo",    "🎋", "بامبۆ", "Bamboo", "خيزران"),
+    ("obj_ice",       "🧊", "سەهۆڵ", "Ice", "جليد"),
+    ("obj_pearls",    "🦪", "مرواری", "Pearls", "لؤلؤ"),
+    ("obj_gems",      "💎", "گەوهەر", "Jewels", "جواهر"),
+    ("obj_stars",     "⭐", "ئەستێرە", "Stars", "نجوم"),
+    ("obj_hearts",    "💖", "دڵ", "Hearts", "قلوب"),
+    ("obj_flowers",   "🌸", "گوڵ", "Flowers", "زهور"),
+    ("obj_vine",      "🌿", "ڕووەک", "Vines", "كروم"),
+    ("obj_lightning", "⚡", "بروسکە", "Lightning", "برق"),
+]
+OBJ_KEYS = [o[0] for o in OBJ_FONTS]
+OBJ_NAME = {o[0]: o for o in OBJ_FONTS}
+for _o in OBJ_FONTS:
+    EMO_FONT_INFO[_o[0]] = (f"{_o[1]} {_o[3]}", 400)
+OBJ_SENTINEL = b"OBJ"
+_HUE_ANS = ("huecycle", "huepulse", "huewipe", "colorflash", "duotone", "neonhue", "strobe")
+_PART_ANS = ("assemble", "explode", "rattle", "partwave", "partbreath", "partspin", "partdrop", "construct")
+
+
+def _obj_scene(design: dict) -> dict:
+    """Scene for a text drawn with an object font: every character is ONE tile built from shaded pieces."""
+    om = _obj_mod()
+    style = design["f"][4:]
+    text = emo_clean(design["text"])
+    sh = EMO_SHAPES[design["sh"]][0]
+    stn = EMO_STYLES[design["st"]][0]
+    an = EMO_ANIMS[design["an"]][0]
+    tcol = _emo_parse(EMO_COLORS[design["tc"]][5])
+    bcol = _emo_parse(EMO_COLORS[design["bc"]][5])
+    chars = [c for c in text if not c.isspace() and c in om.CHARS]
+    if not chars:
+        raise EmoError("font")
+    maxn = EMO_MAX_TILES_STATIC if an == "none" else EMO_MAX_TILES_ANIM
+    if len(chars) > maxn:
+        raise EmoError("long")
+    N = len(chars)
+    W, H = N * EMO_T, EMO_T
+    has_shape = sh != "none"
+    k = (0.62 if sh == "bubble" else 0.80) if has_shape else 1.0
+    cy = 40 if sh == "bubble" else 50
+    mcol = _emo_main(tcol)
+    h_, s_, v_ = colorsys.rgb_to_hsv(mcol[0] / 255, mcol[1] / 255, mcol[2] / 255)
+    base = _PI.new("RGBA", (W, H), (0, 0, 0, 0))
+    parts = []
+    for i, ch in enumerate(chars):
+        o = om.build(ch, style, k, cy)
+        recol = None
+        if s_ > 0.22 and v_ > 0.25:
+            recol = ("set", int(h_ * 255)) if o["mono"] else ("shift", int(((h_ - o["hue0"]) % 1.0) * 255))
+        elif an in _HUE_ANS and o["mono"]:
+            recol = ("set", int(o["hue0"] * 255))
+
+        def rc(im, recol=recol):
+            if recol is None:
+                return im
+            return om._hsv(im, 0, 110, recol[1]) if recol[0] == "set" else om._hsv(im, recol[1])
+        base.paste(rc(o["img"]), (i * EMO_T, 0))
+        for spr, c in o["parts"]:
+            parts.append((rc(spr), i * EMO_T, c))
+    tm = base.getchannel("A")
+    bb = tm.getbbox() or (0, 0, W, H)
+    tx0, ty0, tx1, ty1 = bb
+    avg = base.convert("RGBa").resize((1, 1), _PI.BOX).convert("RGBA").getpixel((0, 0))[:3]
+    glowmask, glow_k, glowcol = None, 0.0, avg
+    if stn == "glow":
+        glowmask, glow_k = tm.filter(_PF.MaxFilter(3)).filter(_PF.GaussianBlur(6)), 1.5
+    elif stn == "neon":
+        glowmask, glow_k = _PC.lighter(tm.filter(_PF.GaussianBlur(4)), tm.filter(_PF.MaxFilter(5)).filter(_PF.GaussianBlur(9))), 1.7
+    if an in ("glowpulse", "flicker", "fire", "neonhue") and glowmask is None:
+        glowmask, glow_k = tm.filter(_PF.MaxFilter(3)).filter(_PF.GaussianBlur(6)), 1.3
+    if an == "fire":
+        glowcol = (255, 110, 10)
+    box = (5, 8, W - 5, 76) if sh == "bubble" else (5, 10, W - 5, 90)
+    shape = _emo_shape_masks(sh, W, H, box) if has_shape else None
+    return {"W": W, "H": H, "N": N, "an": an, "st": stn, "sh": sh, "rtl": False, "cy": cy,
+            "tm": tm, "under": _PI.new("RGBA", (W, H), (0, 0, 0, 0)), "glowmask": glowmask, "glowcol": glowcol, "glow_k": glow_k,
+            "tcol": tcol, "bcol": bcol, "tspan": (tx0, tx1), "vspan": (ty0, ty1), "box": box, "shape": shape,
+            "fill0": _PI.new("RGB", (W, H), avg), "bg0": None, "text": "".join(chars), "ink_h": ty1 - ty0, "main": avg,
+            "obj": {"img": base, "parts": parts, "fx": stn, "seed": sum(map(ord, chars))}}
+
+
+def _obj_tint(lay, grad, k: float = 0.85):
+    a = lay.getchannel("A")
+    rgb = lay.convert("RGB")
+    tinted = _PC.multiply(grad, rgb.point([min(255, int(v * 1.45 + 10)) for v in range(256)] * 3))
+    out = _PI.blend(rgb, tinted, k)
+    out.putalpha(a)
+    return out
+
+
+def _emo_ease_back(x: float) -> float:
+    x = min(max(x, 0.0), 1.0)
+    return 1 + 2.70158 * (x - 1) ** 3 + 1.70158 * (x - 1) ** 2
+
+
+def _emo_partxf(kind: str, t: float, i: int, n: int, vx: float, vy: float, seed: int) -> tuple:
+    """(dx, dy, sx, sy, rot°, alpha) of piece i of n at loop time t; (vx, vy) = its direction from the letter centre."""
+    r = random.Random(seed * 977 + i * 31 + 7)
+    th = 2 * math.pi * t
+    if math.hypot(vx, vy) < 0.18:
+        a0 = r.uniform(0, 2 * math.pi)
+        vx, vy = math.cos(a0) * 0.6, math.sin(a0) * 0.6
+    if kind == "assemble":
+        sx_, sy_ = vx * 62 + r.uniform(-34, 34), vy * 62 + r.uniform(-34, 34)
+        rot0 = r.uniform(-220, 220)
+        d = i / max(1, n) * 0.20
+        if t < 0.82:
+            u = t - d
+            if u <= 0:
+                return (0, 0, 1, 1, 0, 0.0)
+            k_ = 1 - _emo_ease_back(u / 0.36)
+            return (sx_ * k_, sy_ * k_, 1, 1, rot0 * k_, min(1.0, u / 0.07))
+        q = (t - 0.82) / 0.18
+        return (sx_ * q * q, sy_ * q * q, 1, 1, rot0 * q * q, max(0.0, 1 - q))
+    if kind == "explode":
+        u = 0.0 if t < 0.18 else (t - 0.18) / 0.82
+        a = math.sin(math.pi * u) ** 2
+        return (vx * 40 * a + r.uniform(-7, 7) * a, vy * 40 * a + r.uniform(-7, 7) * a, 1 + 0.12 * a, 1 + 0.12 * a, r.uniform(-130, 130) * a, 1.0)
+    if kind == "rattle":
+        ph = r.random() * 2 * math.pi
+        return (2.4 * math.sin(4 * th + ph), 2.0 * math.cos(5 * th + ph * 1.3), 1, 1, 9 * math.sin(3 * th + ph), 1.0)
+    if kind == "partwave":
+        return (0, 7 * math.sin(th - 2 * math.pi * i / max(1, n)), 1, 1, 5 * math.sin(th - 2 * math.pi * i / max(1, n) + 1.0), 1.0)
+    if kind == "partbreath":
+        a = 0.5 - 0.5 * math.cos(th)
+        return (vx * 30 * a, vy * 30 * a, 1 + 0.10 * a, 1 + 0.10 * a, 6 * a * (1 if i % 2 else -1), 1.0)
+    if kind == "partspin":
+        u = (t - i * 0.07) / 0.50
+        e = 0.0 if u <= 0 else 1.0 if u >= 1 else u * u * (3 - 2 * u)
+        return (0, 0, 1, 1, 360 * e, 1.0)
+    if kind == "partdrop":
+        if t > 0.9:
+            return (0, 0, 1, 1, 0, max(0.0, 1 - (t - 0.9) / 0.1))
+        u = (t - i * 0.07) / 0.42
+        if u <= 0:
+            return (0, -90, 1, 1, 0, 0.0)
+        return (0, -90 * (1 - _emo_bounce_out(min(1.0, u))), 1, 1, 0, min(1.0, u * 6))
+    if kind == "construct":
+        u = (t - i * 0.08) / 0.22
+        if u <= 0:
+            return (0, 0, 0.03, 0.03, 0, 0.0)
+        s_ = max(0.03, _emo_ease_back(u))
+        al = 1.0 if t <= 0.88 else max(0.0, 1 - (t - 0.88) / 0.12)
+        return (0, 0, s_, s_, (1 - min(1.0, u)) * 28, al)
+    return (0, 0, 1, 1, 0, 1.0)
+
+
+def _obj_layer(sc: dict, P: dict, fm):
+    ob, om = sc["obj"], _obj_mod()
+    W, H = sc["W"], sc["H"]
+    pp = P.get("pp")
+    if pp and ob["parts"]:
+        lay = _PI.new("RGBA", (W, H), (0, 0, 0, 0))
+        n = len(ob["parts"])
+        for i, (spr, ox, (cx, cy)) in enumerate(ob["parts"]):
+            dx, dy, sx, sy, rot, al = _emo_partxf(pp[0], pp[1], i, n, (cx - 50) / 50.0, (cy - 50) / 50.0, ob["seed"])
+            if al <= 0.01:
+                continue
+            moved = abs(dx) + abs(dy) > 0.01 or abs(sx - 1) > 0.001 or abs(sy - 1) > 0.001 or abs(rot) > 0.01
+            if moved:
+                spr = _emo_xform(spr, dx, dy, sx, sy, rot, cx, cy)
+            if al < 0.999:
+                spr = _emo_mulalpha(spr if moved else spr.copy(), al)
+            lay.alpha_composite(spr, (ox, 0))
+    else:
+        lay = ob["img"].copy()
+    tx0, tx1 = sc["tspan"]
+    ty0, ty1 = sc["vspan"]
+    if fm == "rainbow":
+        lay = _obj_tint(lay, _emo_fill_img(_RAINBOW, W, H, (tx0, tx1), P["fshift"], True))
+    elif fm == "fire":
+        lay = _obj_tint(lay, _emo_fill_img(_FIRE, W, H, (ty0, ty1), P["fshift"], True))
+    elif fm == "flow":
+        lay = om._hsv(lay, int(P["fshift"] * 255) % 256)
+    hk = P.get("hue")
+    if hk:
+        lay = om._hsv(lay, int(hk * 255) % 256)
+    wp = P.get("wipe")
+    if wp:
+        alt = om._hsv(lay, 128)
+        lay = _emo_wipe(lay, alt, wp, W, H, tx0, tx1)
+    return lay
+
+
+def _emo_wipe(txt, alt, wp: tuple, W: int, H: int, tx0: float, tx1: float):
+    """Colour wipe: the second look sweeps in from the left (phase 0), then the first look sweeps back (phase 1)."""
+    frac, phase = wp
+    xs = tx0 - 8 + frac * (tx1 - tx0 + 16)
+    m = _PI.new("L", (W, H), 0)
+    _PD.Draw(m).rectangle((0, 0, max(0, xs), H), fill=255)
+    m = m.filter(_PF.GaussianBlur(3))
+    return _PI.composite(alt, txt, m) if phase == 0 else _PI.composite(txt, alt, m)
+
+
+def _obj_under(sc: dict, txt):
+    fx = sc["obj"]["fx"]
+    W, H = sc["W"], sc["H"]
+    lay = _PI.new("RGBA", (W, H), (0, 0, 0, 0))
+    a = txt.getchannel("A")
+    if fx in ("shadow", "3d", "retro", "sticker"):
+        sm = _PC.offset(a, 1, 3).filter(_PF.GaussianBlur(1.6))
+        sh = _PI.new("RGBA", (W, H), (0, 0, 0, 0))
+        sh.putalpha(sm.point([int(v * 0.55) for v in range(256)]))
+        lay.alpha_composite(sh)
+    if fx in ("outline", "double", "hollow", "sticker"):
+        ring = a.filter(_PF.MaxFilter(7 if fx == "sticker" else 5))
+        o = _PI.new("RGBA", (W, H), (255, 255, 255, 0))
+        o.putalpha(ring)
+        lay.alpha_composite(o)
+    return lay
+
+
+def _emo_bright(con, f: float):
+    if abs(f - 1.0) < 0.01:
+        return con
+    r, g, b, a = con.split()
+    tab = [min(255, int(v * f)) for v in range(256)]
+    return _PI.merge("RGBA", (r.point(tab), g.point(tab), b.point(tab), a))
+
+
 def emo_build_scene(design: dict, raw: bytes, engine: str) -> dict:
     if not _PIL_OK:
         raise EmoError("pil")
+    if str(design.get("f", "")).startswith("obj_") and raw == OBJ_SENTINEL:       # object letters: own engine
+        return _obj_scene(design)
     text = emo_clean(design["text"])
     grp = design["g"]
     sh = EMO_SHAPES[design["sh"]][0]
@@ -7657,7 +8813,7 @@ def emo_build_scene(design: dict, raw: bytes, engine: str) -> dict:
     elif st == "double":
         under.alpha_composite(paint(tmask(6), (255, 255, 255) if lum < 215 else (30, 30, 45)))
         under.alpha_composite(paint(tmask(3), (24, 24, 40) if lum < 215 else (255, 255, 255)))
-    if an in ("glowpulse", "flicker", "fire") and glowmask is None:
+    if an in ("glowpulse", "flicker", "fire", "neonhue") and glowmask is None:
         glowmask, glow_k = tmask(1).filter(_PF.GaussianBlur(6)), 1.3
         if an == "fire":
             glowcol = (255, 120, 20)
@@ -7839,6 +8995,60 @@ def _emo_params(sc: dict, t: float, fi: int) -> dict:
                      for j, a_ in ((4, 0.16), (3, 0.26), (2, 0.38), (1, 0.55), (0, 1.0))]
     elif an == "sundial":
         P["sun"] = th
+    elif an == "huecycle":
+        P["hue"] = t
+    elif an == "huepulse":
+        P.update(hue=0.13 * s, gsx=1 + 0.04 * s, gsy=1 + 0.04 * s)
+    elif an == "huewipe":
+        P["wipe"] = (t * 2, 0) if t < 0.5 else ((t - 0.5) * 2, 1)
+    elif an == "rainflow":
+        P.update(fillmode="rainbow", fshift=-t if sc["rtl"] else t)
+    elif an == "colorflash":
+        P.update(hue=((fi // 7) % 6) * 0.17, bright=1.0 + 0.55 * max(0.0, 1 - (fi % 7) / 3.0))
+    elif an == "duotone":
+        k_ = 0.5 - 0.5 * c
+        P["hue"] = 0.5 * k_ * k_ * (3 - 2 * k_)
+    elif an == "neonhue":
+        P.update(hue=t, glow=1.25, glowhue=t)
+    elif an == "strobe":
+        P.update(hue=((fi // 3) % 8) * 0.125, bright=1.0 + 0.7 * (1.0 if fi % 3 == 0 else 0.0))
+    elif an == "roll":
+        if t < 0.62:
+            e_ = t / 0.62
+            P["trot"] = 360 * e_ * e_ * (3 - 2 * e_)
+        else:
+            P["trot"] = 0.0
+    elif an == "pendulum":
+        P.update(trot=22 * s, tpy=sc["vspan"][0] - 3)
+    elif an == "flipy":
+        P["tsy"] = c
+    elif an == "tumble":
+        a_ = (th + math.pi / 2) % math.pi - math.pi / 2
+        P["g3d"] = (0.0, math.degrees(a_) * 0.97)
+    elif an == "spiralin":
+        if t < 0.42:
+            k_ = _emo_ease_out(t / 0.42)
+            P.update(tsx=k_, tsy=k_, trot=(1 - k_) * 540, talpha=min(1.0, k_ * 2.2))
+        elif t >= 0.82:
+            q_ = (t - 0.82) / 0.18
+            k_ = max(0.03, 1 - q_ * q_)
+            P.update(tsx=k_, tsy=k_, trot=-q_ * q_ * 360, talpha=max(0.0, 1 - q_ * q_))
+    elif an == "dance":
+        P.update(trot=9 * math.sin(2 * th), tdy=-abs(math.sin(2 * th)) * 7, tsx=1 + 0.05 * math.sin(4 * th),
+                 tsy=1 - 0.05 * math.sin(4 * th), tpy=sc["vspan"][1])
+    elif an == "rubber":
+        v_ = (t * 2) % 1.0
+        sy_ = 1 + 0.3 * math.exp(-4 * v_) * math.cos(2 * math.pi * 3 * v_)
+        P.update(tsy=sy_, tsx=1 / max(0.4, sy_) ** 0.7, tpy=sc["vspan"][1])
+    elif an == "lightflash":
+        v_ = (t * 2) % 1.0
+        P["bright"] = 1.0 + 1.5 * math.exp(-v_ / 0.09)
+    elif an in _PART_ANS:
+        if sc.get("obj"):
+            P["pp"] = (an, t)
+        else:
+            m_ = _emo_partxf(an, t, 0, 1, 0.0, 0.0, sum(map(ord, sc["text"])))
+            P.update(tdx=m_[0], tdy=m_[1], tsx=m_[2], tsy=m_[3], trot=m_[4], talpha=m_[5])
     return P
 
 
@@ -7988,7 +9198,11 @@ def emo_frame(sc: dict, t: float = 0.0, fi: int = 0):
     tx0, tx1 = sc["tspan"]
     ty0, ty1 = sc["vspan"]
     fm = P.get("fillmode")
-    if fm == "rainbow":
+    ob = sc.get("obj")
+    hk = P.get("hue")
+    if ob is not None:
+        fill = None
+    elif fm == "rainbow":
         fill = _emo_fill_img(_RAINBOW, W, H, (tx0, tx1), P["fshift"], True)
     elif fm == "fire":
         fill = _emo_fill_img(_FIRE, W, H, (ty0, ty1), P["fshift"], True)
@@ -7998,19 +9212,36 @@ def emo_frame(sc: dict, t: float = 0.0, fi: int = 0):
             m = col["c"]
             col = {"k": "g", "d": "h", "ring": False, "stops": [_emo_mix(m, (255, 255, 255), 0.55), m, _emo_mix(m, (0, 0, 0), 0.45)]}
         fill = _emo_fill_img(col, W, H, (tx0, tx1) if col["d"] == "h" else (ty0, ty1), P["fshift"], True)
+    elif hk is not None or P.get("wipe"):
+        col = sc["tcol"]
+        if col["k"] == "s" and colorsys.rgb_to_hsv(*(v / 255.0 for v in col["c"]))[1] < 0.15:
+            col = {"k": "s", "c": (255, 96, 120)}
+        fill = _emo_fill_img(_emo_hue_col(col, hk or 0.0), W, H, (ty0, ty1) if col["k"] == "g" and col["d"] == "v" else (tx0, tx1))
     else:
         fill = sc["fill0"]
     con = _PI.new("RGBA", (W, H), (0, 0, 0, 0))
     gk = P.get("glow", sc["glow_k"])
     if sc["glowmask"] is not None and gk > 0.02:
-        g = _PI.new("RGBA", (W, H), tuple(sc["glowcol"]) + (0,))
+        gc = _emo_hue(sc["glowcol"], P["glowhue"]) if P.get("glowhue") is not None else sc["glowcol"]
+        g = _PI.new("RGBA", (W, H), tuple(gc) + (0,))
         g.putalpha(sc["glowmask"].point([min(255, int(v * gk)) for v in range(256)]))
         con.alpha_composite(g)
     if P.get("sun") is not None:
         con.alpha_composite(_emo_sundial(sc, P["sun"]))
     con.alpha_composite(sc["under"])
-    txt = fill.convert("RGBA")
-    txt.putalpha(sc["tm"])
+    if ob is not None:
+        txt = _obj_layer(sc, P, fm)
+        con.alpha_composite(_obj_under(sc, txt))
+    else:
+        txt = fill.convert("RGBA")
+        txt.putalpha(sc["tm"])
+        if P.get("wipe"):
+            col0 = sc["tcol"]
+            if col0["k"] == "s" and colorsys.rgb_to_hsv(*(v / 255.0 for v in col0["c"]))[1] < 0.15:
+                col0 = {"k": "s", "c": (255, 96, 120)}
+            alt = _emo_fill_img(_emo_hue_col(col0, 0.5), W, H, (ty0, ty1) if col0["k"] == "g" and col0["d"] == "v" else (tx0, tx1)).convert("RGBA")
+            alt.putalpha(sc["tm"])
+            txt = _emo_wipe(txt, alt, P["wipe"], W, H, tx0, tx1)
     con.alpha_composite(txt)
 
     sh = P.get("shine")
@@ -8102,6 +9333,8 @@ def emo_frame(sc: dict, t: float = 0.0, fi: int = 0):
         con = gs
     if "marq" in P:
         con = _PC.offset(con, P["marq"], 0)
+    if P.get("bright"):
+        con = _emo_bright(con, P["bright"])
     if "talpha" in P:
         _emo_mulalpha(con, P["talpha"])
 
@@ -8172,6 +9405,8 @@ def _emo_is_font(b: bytes) -> bool:
 
 
 async def emo_font_bytes(fdir: str) -> bytes | None:
+    if fdir in OBJ_NAME:
+        return OBJ_SENTINEL                                              # object letters need no font file
     if fdir in _EMO_FB:
         return _EMO_FB[fdir]
     path = os.path.join(_EMO_DIR, fdir + ".font")
@@ -8354,12 +9589,25 @@ def _emo_lst(f: str, st: dict) -> list:
     return {"t": EMO_COLORS, "b": EMO_COLORS, "s": EMO_SHAPES, "y": EMO_STYLES, "a": EMO_ANIMS}[f]
 
 
+def _emo_flist(st: dict) -> list:
+    """Font keys offered for this design (the letters studio also offers every object style, first)."""
+    base = EMO_FONT_GROUPS.get(st["g"], [])
+    return (OBJ_KEYS + list(base)) if st.get("al") else base
+
+
 def _emo_font_items(st: dict) -> list:
-    return [(d, "🔤", EMO_FONT_INFO[d][0], EMO_FONT_INFO[d][0], EMO_FONT_INFO[d][0]) for d in EMO_FONT_GROUPS.get(st["g"], [])]
+    out = []
+    for d in _emo_flist(st):
+        o = OBJ_NAME.get(d)
+        out.append(o if o else (d, "🔤", EMO_FONT_INFO[d][0], EMO_FONT_INFO[d][0], EMO_FONT_INFO[d][0]))
+    return out
 
 
 def _emo_label(f: str, st: dict, lang: str) -> str:
     if f == "f":
+        o = OBJ_NAME.get(st["f"])
+        if o:
+            return f"{o[1]} {o[_NI.get(lang, 3)]}"
         return EMO_FONT_INFO.get(st["f"], ("?", 0))[0]
     it = _emo_lst(f, st)[st[_EMO_KEYS[f]]]
     return f"{it[1]} {_emo_nm(it, lang)}"
@@ -8379,11 +9627,14 @@ def emo_new_design(text: str, ui_lang: str, old: dict | None = None) -> dict:
 
 def _emo_apply_tpl(st: dict, tpl: dict) -> None:
     st.update(tc=EMO_CI[tpl["tc"]], bc=EMO_CI[tpl["bc"]], sh=EMO_SI[tpl["sh"]], st=EMO_STI[tpl["st"]], an=EMO_AI[tpl["an"]])
+    f = tpl.get("f")
+    if f and (f in EMO_FONT_GROUPS.get(st.get("g"), ()) or (st.get("al") and f in OBJ_NAME)):
+        st["f"] = f
 
 
 def _emo_valid(st) -> bool:
     try:
-        return (isinstance(st, dict) and st.get("g") in EMO_GI and emo_clean(st["t"]) and st["f"] in EMO_FONT_GROUPS[st["g"]]
+        return (isinstance(st, dict) and st.get("g") in EMO_GI and emo_clean(st["t"]) and (st["f"] in EMO_FONT_GROUPS[st["g"]] or st["f"] in OBJ_NAME)
                 and 0 <= int(st["tc"]) < len(EMO_COLORS) and 0 <= int(st["bc"]) < len(EMO_COLORS)
                 and 0 <= int(st["sh"]) < len(EMO_SHAPES) and 0 <= int(st["st"]) < len(EMO_STYLES)
                 and 0 <= int(st["an"]) < len(EMO_ANIMS))
@@ -8829,7 +10080,7 @@ async def emo_route(cb: CB, data: str) -> None:
         _emo_apply_tpl(st, {"tc": random.choice(EMO_COLORS)[0], "bc": random.choice(EMO_COLORS)[0],
                             "sh": random.choice(EMO_SHAPES[1:])[0], "st": random.choice(EMO_STYLES)[0],
                             "an": random.choice(EMO_ANIMS[1:])[0]})
-        st["f"] = random.choice(EMO_FONT_GROUPS[st["g"]])
+        st["f"] = random.choice(_emo_flist(st))
         return await emo_refresh(cb, st)
     if data == "emo_pbg":
         st["pb"] = (int(st.get("pb", 0)) + 1) % 3
@@ -8840,7 +10091,7 @@ async def emo_route(cb: CB, data: str) -> None:
     if m:
         f, step = m.group(2), (-1 if m.group(1) == "p" else 1)
         if f == "f":
-            lst = EMO_FONT_GROUPS[st["g"]]
+            lst = _emo_flist(st)
             st["f"] = lst[(lst.index(st["f"]) + step) % len(lst)] if st["f"] in lst else lst[0]
         else:
             k = _EMO_KEYS[f]
@@ -8859,7 +10110,7 @@ async def emo_route(cb: CB, data: str) -> None:
     if m:
         f, i = m.group(1), int(m.group(2))
         if f == "f":
-            lst = EMO_FONT_GROUPS[st["g"]]
+            lst = _emo_flist(st)
             if 0 <= i < len(lst):
                 st["f"] = lst[i]
         elif 0 <= i < len(_emo_lst(f, st)):
@@ -8936,6 +10187,29 @@ AL_SAMPLE = "Ab12!?"
 
 # ── ready-made letter designs: key, emoji, ku, en, ar, {tc, bc, sh, st, an}
 AL_TEMPLATES = [
+    # ── v32 · object letters (each one is a different material; the animation moves the pieces)
+    ("bonyfont", "🦴", "ئێسکی", "Bony font", "خط العظام", dict(f="obj_bone", tc="white", bc="black", sh="none", st="shadow", an="assemble")),
+    ("bonerattle", "💀", "ئێسکی لەرزۆک", "Rattling bones", "عظام مرتجفة", dict(f="obj_bone", tc="white", bc="midnight", sh="pill", st="shadow", an="rattle")),
+    ("bonerain", "🌈", "ئێسکی ڕەنگاوڕەنگ", "Rainbow bones", "عظام ملونة", dict(f="obj_bone", tc="white", bc="midnight", sh="pill", st="shadow", an="huecycle")),
+    ("bonegold", "🏆", "ئێسکی زێڕین", "Golden bones", "عظام ذهبية", dict(f="obj_bone", tc="gold", bc="black", sh="none", st="shadow", an="explode")),
+    ("logwood", "🪵", "داری", "Wood logs", "جذوع خشب", dict(f="obj_wood", tc="white", bc="black", sh="none", st="shadow", an="partwave")),
+    ("ropework", "🪢", "پەت", "Rope", "حبل", dict(f="obj_rope", tc="white", bc="ocean", sh="rounded", st="shadow", an="construct")),
+    ("chained", "⛓", "زنجیر", "Chains", "سلاسل", dict(f="obj_chain", tc="white", bc="black", sh="none", st="shadow", an="rattle")),
+    ("balloons", "🎈", "بالۆن", "Balloons", "بالونات", dict(f="obj_balloon", tc="white", bc="sky", sh="rounded", st="shadow", an="partdrop")),
+    ("neontube", "💡", "تیوبی نیۆن", "Neon tubes", "أنابيب نيون", dict(f="obj_neon", tc="white", bc="black", sh="rect", st="glow", an="neonhue")),
+    ("goldpipes", "🔱", "بۆری زێڕ", "Gold pipes", "أنابيب ذهبية", dict(f="obj_gold", tc="white", bc="royal", sh="pill", st="shadow", an="explode")),
+    ("candycane", "🍭", "شیرینی", "Candy cane", "حلوى", dict(f="obj_candy", tc="white", bc="pink", sh="rounded", st="shadow", an="huecycle")),
+    ("bamboo", "🎋", "بامبۆ", "Bamboo", "خيزران", dict(f="obj_bamboo", tc="white", bc="mint", sh="rounded", st="shadow", an="partspin")),
+    ("icy", "🧊", "سەهۆڵ", "Icy", "جليدي", dict(f="obj_ice", tc="white", bc="navy", sh="octagon", st="glow", an="shimmer")),
+    ("pearls", "🦪", "مرواری", "Pearls", "لؤلؤ", dict(f="obj_pearls", tc="white", bc="midnight", sh="pill", st="shadow", an="partbreath")),
+    ("jewels", "💎", "گەوهەر", "Jewels", "جواهر", dict(f="obj_gems", tc="white", bc="black", sh="none", st="shadow", an="colorflash")),
+    ("starry", "⭐", "ئەستێرە", "Starry", "نجمي", dict(f="obj_stars", tc="white", bc="galaxy", sh="pill", st="glow", an="spiralin")),
+    ("lovely", "💖", "دڵ", "Hearts", "قلوب", dict(f="obj_hearts", tc="white", bc="white", sh="none", st="shadow", an="dance")),
+    ("blossom", "🌸", "گوڵ", "Blossom", "أزهار", dict(f="obj_flowers", tc="white", bc="mint", sh="rounded", st="shadow", an="assemble")),
+    ("jungle", "🌿", "ڕووەک", "Jungle vine", "كرمة", dict(f="obj_vine", tc="white", bc="black", sh="none", st="shadow", an="huepulse")),
+    ("thunder", "⚡", "بروسکە", "Lightning", "برق", dict(f="obj_lightning", tc="white", bc="black", sh="rect", st="glow", an="lightflash")),
+    ("tumblebone", "🎲", "ئێسکی هەڵدێر", "Tumbling bones", "عظام متقلبة", dict(f="obj_bone", tc="white", bc="royal", sh="card", st="shadow", an="tumble")),
+    ("colorwipe", "🖌", "سڕینەوەی ڕەنگ", "Color wipe", "مسح لوني", dict(f="obj_gems", tc="white", bc="black", sh="pill", st="shadow", an="huewipe")),
     ("neonsign",  "🌃", "تابلۆی نیۆن", "Neon sign", "لافتة نيون", dict(tc="white", bc="hotpink", sh="neon", st="neon", an="flicker")),
     ("goldcoin",  "🪙", "دراوی زێڕ", "Gold coin", "عملة ذهبية", dict(tc="goldg", bc="black", sh="pill", st="3d", an="spin3d")),
     ("firebrand", "🔥", "ئاگر", "Fire brand", "نار", dict(tc="fire", bc="black", sh="none", st="outline", an="fire")),
@@ -9018,7 +10292,16 @@ AL_L = {
         "al_fail": "⚠️ تعذّر إنشاء الحروف، حاول مجددًا.",
     },
 }
+AL_L2 = {
+    "ku": {"lt_live": "⏳ <b>{done}/{total}</b> ئیمۆجی ئامادە بوو\n{bar}\n\n<i>هیچ دوگمەیەک مەکێشە، خۆکارانە تەواو دەبێت</i>",
+           "lt_working": "⏳ <b>دروستکردنی پیتەکان...</b>\nخۆکارانە تەواو دەبێت، چاوەڕێ بکە."},
+    "en": {"lt_live": "⏳ <b>{done}/{total}</b> emoji ready\n{bar}\n\n<i>No button needed, it finishes by itself</i>",
+           "lt_working": "⏳ <b>Creating the letters...</b>\nIt finishes by itself, just wait."},
+    "ar": {"lt_live": "⏳ <b>{done}/{total}</b> إيموجي جاهزة\n{bar}\n\n<i>لا حاجة لأي زر، ينتهي تلقائيًا</i>",
+           "lt_working": "⏳ <b>جارٍ إنشاء الحروف...</b>\nينتهي تلقائيًا، انتظر قليلًا."},
+}
 for _lg, _d in AL_L.items():
+    _d.update(AL_L2[_lg])
     L.setdefault(_lg, {}).update(_d)
 
 
@@ -9026,7 +10309,7 @@ def _al_sync(st: dict, raw: bytes, engine: str, ch: str, ref: str) -> tuple:
     d = {k: (int(st[k]) if k in ("tc", "bc", "sh", "st", "an") else st[k]) for k in ("f", "tc", "bc", "sh", "st", "an")}
     d.update(g="en", text=ch, ref=ref)
     sc = emo_build_scene(d, raw, engine)
-    return sc, emo_frames(sc)
+    return sc, emo_frames(sc, AL_FRAMES)
 
 
 async def _al_font(st: dict) -> tuple:
@@ -9063,9 +10346,10 @@ def lt_new_state(old: dict | None = None, text_st: dict | None = None) -> dict:
         if text_st.get("f") in en:
             st["f"] = text_st["f"]
     else:
-        tp = random.choice(AL_TEMPLATES)[5]
+        tp = (AL_TEMPLATES[0] if random.random() < 0.4 else random.choice(AL_TEMPLATES))[5]
         _emo_apply_tpl(st, tp)
-        st["f"] = random.choice(en[:12])
+        if "f" not in tp:
+            st["f"] = random.choice(en[:12])
     return st
 
 
@@ -9155,8 +10439,73 @@ def _al_icon(ch: str) -> str:
     return "🔠" if ch in AL_UP else "🔡" if ch in AL_LO else "🔢"
 
 
+_SELF_URL = ""                                                           # https://<this deployment>/<webhook path>, learnt from the last webhook call
+AL_FRAMES = 36                                                           # frames of one letter loop
+
+
+def _al_bar(done: int, total: int, n: int = 14) -> str:
+    k = int(round(n * done / max(1, total)))
+    return "▰" * k + "▱" * (n - k)
+
+
+async def _lt_chain(uid: int, state: dict) -> bool:
+    """Hand the rest of the work to a FRESH invocation of this very function (own 60 s), without any button press.
+    True once that invocation confirmed (in the database) that it started."""
+    if not _SELF_URL or not TOKEN:
+        return False
+    rid = secrets.token_hex(5)
+    state["rid"] = rid
+    await db_put(f"emoal/{uid}", state)
+    await db_del(f"emoack/{uid}")
+    sig = hmac.new(TOKEN.encode(), f"{uid}:{rid}".encode(), hashlib.sha256).hexdigest()
+    hdr = {"x-telegram-bot-api-secret-token": WEBHOOK_SECRET} if WEBHOOK_SECRET else {}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, read=1.2)) as c:
+            await c.post(_SELF_URL, json={"_jt_chain": 1, "uid": uid, "rid": rid, "sig": sig}, headers=hdr)
+    except (httpx.ReadTimeout, httpx.WriteTimeout):
+        pass                                                             # expected: the other invocation keeps running
+    except Exception as e:                                               # noqa: BLE001
+        log.info("lt chain post: %r", e)
+    for _ in range(9):
+        if await db_get(f"emoack/{uid}") == rid:
+            return True
+        await asyncio.sleep(0.7)
+    return False
+
+
+async def alchain_run(body: dict) -> dict:
+    """Entry of a chained invocation (called from the webhook)."""
+    uid, rid, sig = body.get("uid"), body.get("rid"), body.get("sig")
+    if not (isinstance(uid, int) and isinstance(rid, str) and isinstance(sig, str) and TOKEN):
+        return {"ok": False}
+    good = hmac.new(TOKEN.encode(), f"{uid}:{rid}".encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(good, sig):
+        return {"ok": False}
+    async with new_client() as client:
+        token = _http_ctx.set(client)
+        try:
+            ptb = await get_ptb()
+            await load_cfg()
+            state = await db_get(f"emoal/{uid}")
+            if not (isinstance(state, dict) and state.get("rid") == rid):
+                return {"ok": False}
+            state.pop("rid", None)
+            await db_put(f"emoal/{uid}", state)
+            await db_put(f"emoack/{uid}", rid)
+            await _lt_run(ptb.bot, uid, state)
+        except Exception as e:                                           # noqa: BLE001
+            log.error("alchain: %s", traceback.format_exc())
+            try:
+                await report_error(_BotOnly((await get_ptb()).bot), e, "alchain")
+            except Exception:                                            # noqa: BLE001
+                pass
+        finally:
+            _http_ctx.reset(token)
+    return {"ok": True}
+
+
 async def lt_make(cb: CB, st: dict) -> None:
-    """🚀 start a NEW letters pack from the current design."""
+    """🚀 start a NEW letters pack from the current design (it finishes by itself, no further button needed)."""
     uid, lang = cb.uid, cb.lang
     if not (is_vip(uid) or is_admin(uid)):
         day = datetime.now(timezone.utc).strftime("%Y%m%d")
@@ -9167,48 +10516,87 @@ async def lt_make(cb: CB, st: dict) -> None:
     if isinstance(last, (int, float)) and time.time() - last < 70:
         return await cb.answer(plain(cb.t("emo_busy")), True)
     await cb.answer("⏳")
-    state = {"name": None, "hx": secrets.token_hex(3), "snap": _al_snap(st), "ts": int(time.time())}
-    await _lt_work(cb, state, st)
+    chat = cb.q.message.chat_id
+    state = {"name": None, "hx": secrets.token_hex(3), "snap": _al_snap(st), "ts": int(time.time()), "chat": chat,
+             "lang": lang, "hops": 0, "mid": None}
+    try:
+        await cb.q.message.edit_caption(caption=pe_text(cb.t("lt_working")), parse_mode=ParseMode.HTML)
+    except TelegramError:
+        pass
+    try:
+        prog = await cb.ctx.bot.send_message(chat, tx(lang, "lt_live", done=0, total=len(AL_UP + AL_LO + AL_NS), bar=_al_bar(0, 1)))
+        state["mid"] = prog.message_id
+    except TelegramError:
+        pass
+    try:
+        await _lt_run(cb.ctx.bot, uid, state)
+    finally:
+        try:
+            await emo_refresh_caption(cb, st)
+        except Exception:                                                # noqa: BLE001
+            pass
 
 
 async def lt_cont(cb: CB) -> None:
-    """➡️ carry on with the unfinished pack."""
+    """➡️ fallback button: carry on with the unfinished pack (only shown if the automatic hand-over failed)."""
     last = await db_get(f"emolock/{cb.uid}")
-    if isinstance(last, (int, float)) and time.time() - last < 70:
+    if isinstance(last, (int, float)) and time.time() - last < 25:
         return await cb.answer(plain(cb.t("emo_busy")), True)
     state = await db_get(f"emoal/{cb.uid}")
     if not (isinstance(state, dict) and state.get("name") and isinstance(state.get("snap"), dict)):
         return await cb.answer(plain(cb.t("lt_none")), True)
     await cb.answer("⏳")
-    await _lt_work(cb, state, None)
+    state.update(chat=cb.q.message.chat_id, mid=cb.q.message.message_id, lang=cb.lang, delay=0)
+    await _lt_run(cb.ctx.bot, cb.uid, state)
 
 
-async def _lt_work(cb: CB, state: dict, st: dict | None) -> None:
-    uid, lang = cb.uid, cb.lang
-    msg, chat, t0 = cb.q.message, cb.q.message.chat_id, time.monotonic()
+async def _lt_run(bot, uid: int, state: dict) -> None:
+    """Render → upload every character of the pack, in order. Runs until the time budget is nearly used, then hands over to a
+    fresh invocation by itself (`_lt_chain`); flood control (RetryAfter) is waited out or carried over."""
+    lang, chat, snap = state.get("lang", "ku"), state["chat"], state["snap"]
+    t0 = time.monotonic()
+    ctx = _BotOnly(bot)
+    chained, prog = False, {"t": 0.0}
     await db_put(f"emolock/{uid}", time.time())
-    snap = state["snap"]
+
+    async def show(done: int, total: int, force: bool = False) -> None:
+        now = time.monotonic()
+        if not state.get("mid") or (not force and now - prog["t"] < 2.5):
+            return
+        prog["t"] = now
+        await db_put(f"emolock/{uid}", time.time())
+        try:
+            await bot.edit_message_text(tx(lang, "lt_live", done=done, total=total, bar=_al_bar(done, total)), chat_id=chat,
+                                        message_id=state["mid"], parse_mode=ParseMode.HTML)
+        except TelegramError:
+            pass
     try:
-        if st is not None:
-            try:
-                await msg.edit_caption(caption=pe_text(cb.t("lt_working")), parse_mode=ParseMode.HTML)
-            except TelegramError:
-                pass
+        if state.get("delay"):
+            await asyncio.sleep(min(float(state.pop("delay") or 0), 38.0))
+        state["delay"] = 0
         raw, note = await _al_font(snap)
         chars, missing = await _al_chars(raw)
+        total = len(chars)
         if state["name"] is None and note:
-            await cb.ctx.bot.send_message(chat, tx(lang, note))
+            await bot.send_message(chat, tx(lang, note))
+        engine = text_engine()
         pos = 0
         if state["name"]:
-            ss = await cb.ctx.bot.get_sticker_set(state["name"])
+            ss = await bot.get_sticker_set(state["name"])
             pos = len(ss.stickers)
-        engine, sem = text_engine(), asyncio.Semaphore(3)
+        await show(pos, total, True)
+        sem, tasks = asyncio.Semaphore(3), {}
 
         async def one(ch: str):
             async with sem:
                 sc, frames = await asyncio.to_thread(_al_sync, snap, raw, engine, ch, chars)
                 blobs, fmt = await emo_encode(frames, sc)
                 return blobs[0], fmt
+
+        def ensure(upto: int) -> None:
+            for j in range(pos, min(total, upto)):
+                if j not in tasks:
+                    tasks[j] = asyncio.ensure_future(one(chars[j]))
         from telegram import InputSticker                                # type: ignore
 
         def mk(ch: str, b: bytes, fmt: str):
@@ -9219,90 +10607,107 @@ async def _lt_work(cb: CB, state: dict, st: dict | None) -> None:
             except TypeError:
                 return InputSticker(sticker=f, emoji_list=[_al_icon(ch)])
         wait = 0
-        while pos < len(chars) and not wait:                             # chunk after chunk while the time budget allows
-            tc = time.monotonic()
-            todo = chars[pos:pos + AL_CHUNK]
-            res = await asyncio.gather(*[one(c) for c in todo])
-            items = [mk(c, r[0], r[1]) for c, r in zip(todo, res)]
-            fmt, added = res[0][1], 0
-            try:
-                if state["name"] is None:
+        try:
+            if state["name"] is None and total:
+                first = min(50, total)
+                ensure(first)
+                await asyncio.wait(list(tasks.values()), timeout=max(4.0, deadline_left(t0) - 22))
+                k = 0
+                while k < first and tasks[k].done():
+                    tasks[k].result()                                    # surfaces EmoError / render problems
+                    k += 1
+                if k >= 4:
+                    items = [mk(chars[j], *tasks[j].result()) for j in range(k)]
+                    fmt = tasks[0].result()[1]
                     name = f"a{uid}_{state['hx']}_by_{BOT_USERNAME}"
-                    first = items[:6]
                     try:
-                        await _al_call(t0, lambda: cb.ctx.bot.create_new_sticker_set(
-                            user_id=uid, name=name, title=f"Created in @{EMO_CREDIT}", stickers=first, sticker_type="custom_emoji", **_UP))
+                        await _al_call(t0, lambda: bot.create_new_sticker_set(
+                            user_id=uid, name=name, title=f"Created in @{EMO_CREDIT}", stickers=items, sticker_type="custom_emoji", **_UP))
                     except TypeError:
-                        await _al_call(t0, lambda: cb.ctx.bot.create_new_sticker_set(
-                            user_id=uid, name=name, title=f"Created in @{EMO_CREDIT}", stickers=first, sticker_type="custom_emoji",
+                        await _al_call(t0, lambda: bot.create_new_sticker_set(
+                            user_id=uid, name=name, title=f"Created in @{EMO_CREDIT}", stickers=items, sticker_type="custom_emoji",
                             sticker_format=fmt, **_UP))
-                    state["name"], added = name, len(first)
+                    state["name"], pos = name, k
+                    for j in range(k):
+                        tasks.pop(j, None)
                     await db_incr(f"emocnt/{uid}/{datetime.now(timezone.utc).strftime('%Y%m%d')}")
                     await db_put(f"emoal/{uid}", state)
-                    items = items[6:]
-                for it in items:
-                    if deadline_left(t0) < 7:
-                        break
-                    await _al_call(t0, lambda it=it: cb.ctx.bot.add_sticker_to_set(user_id=uid, name=state["name"], sticker=it, **_UP))
-                    added += 1
-                    await asyncio.sleep(0.12)
-            except _AlWait as w:
-                wait = w.secs
-            pos += added
-            if added < len(todo) or deadline_left(t0) < (time.monotonic() - tc) * 1.3 + 8:
-                break
-        done = pos
-        if state["name"] is None:                                        # flood control hit before the pack even existed
-            return await cb.ctx.bot.send_message(chat, tx(lang, "lt_flood", s=wait or 20))
-        state["ts"] = int(time.time())
-        await db_put(f"emoal/{uid}", state)
-        if done < len(chars):
-            kb = Kb([[Btn(tx(lang, "b_lt_cont", done=done, total=len(chars)), callback_data="lt_cont")]])
-            return await cb.ctx.bot.send_message(
-                chat, tx(lang, "lt_progress", done=done, total=len(chars), wait=tx(lang, "lt_wait", s=wait) if wait else ""),
-                reply_markup=kb)
+                    await show(pos, total, True)
+            while state["name"] and pos < total:
+                if deadline_left(t0) < 10:
+                    break
+                ensure(pos + 14)
+                done_, _p = await asyncio.wait({tasks[pos]}, timeout=max(1.0, deadline_left(t0) - 9))
+                if not done_:
+                    break
+                blob, fmt = tasks[pos].result()
+                await _al_call(t0, lambda: bot.add_sticker_to_set(user_id=uid, name=state["name"], sticker=mk(chars[pos], blob, fmt), **_UP))
+                tasks.pop(pos, None)
+                pos += 1
+                await show(pos, total)
+        except _AlWait as w:
+            wait = w.secs
+        finally:
+            for t_ in tasks.values():
+                if not t_.done():
+                    t_.cancel()
+        if pos < total:                                                  # time is up → carry on in a fresh invocation, automatically
+            state["hops"] = int(state.get("hops", 0)) + 1
+            state["delay"] = wait
+            await show(pos, total, True)
+            if state["hops"] <= 10 and await _lt_chain(uid, state):
+                chained = True
+                return
+            state["delay"] = 0
+            await db_put(f"emoal/{uid}", state)
+            if state["name"] is None:
+                return await bot.send_message(chat, tx(lang, "lt_flood", s=wait or 20))
+            kb = Kb([[Btn(tx(lang, "b_lt_cont", done=pos, total=total), callback_data="lt_cont")]])
+            return await bot.send_message(
+                chat, tx(lang, "lt_progress", done=pos, total=total, wait=tx(lang, "lt_wait", s=wait) if wait else ""), reply_markup=kb)
         # ── finished: ONE pack with every character
         hx = state["hx"]
         label = "🔠 A–Z a–z 0–9"
         await db_put(f"emopacks/{uid}/{hx}", {"name": state["name"], "title": f"Created in @{EMO_CREDIT}", "label": label,
                                               "n": len(chars), "ts": int(time.time())})
         await db_del(f"emoal/{uid}")
+        if state.get("mid"):
+            try:
+                await bot.delete_message(chat, state["mid"])
+            except TelegramError:
+                pass
         kb = Kb([[Btn("➕ " + label, url=_emo_pack_url(state["name"]))], [Btn(tx(lang, "b_emo_my"), callback_data="emo_my")]])
         ids = []
         try:
-            ss = await cb.ctx.bot.get_sticker_set(state["name"])
-            ids = [s.custom_emoji_id for s in ss.stickers if s.custom_emoji_id]
+            ss = await bot.get_sticker_set(state["name"])
+            ids = [s_.custom_emoji_id for s_ in ss.stickers if s_.custom_emoji_id]
         except TelegramError as e:
             log.info("lt get_sticker_set: %s", e)
         shown = False
         if len(ids) == len(chars):
             try:
-                await cb.ctx.bot.send_message(chat, tx(lang, "lt_done", n=len(chars)), reply_markup=kb)
+                await bot.send_message(chat, tx(lang, "lt_done", n=len(chars)), reply_markup=kb)
                 for _k, title, cs in AL_SETS:
                     em = [f'<tg-emoji emoji-id="{ids[chars.index(c)]}">🔤</tg-emoji>' for c in cs if c in chars]
                     per = 8
                     body = "\n".join("".join(em[i:i + per]) for i in range(0, len(em), per))
                     if body:
-                        await cb.ctx.bot.send_message(chat, f"<b>{esc(title)}</b>\n{body}")
+                        await bot.send_message(chat, f"<b>{esc(title)}</b>\n{body}")
                 shown = True
             except TelegramError as e:
                 log.info("lt send: %s", e)
         if not shown:
-            await cb.ctx.bot.send_message(chat, tx(lang, "lt_done_plain", n=len(chars)), reply_markup=kb)
+            await bot.send_message(chat, tx(lang, "lt_done_plain", n=len(chars)), reply_markup=kb)
         if missing:
-            await cb.ctx.bot.send_message(chat, tx(lang, "al_skip", chars=esc(" ".join(missing))))
+            await bot.send_message(chat, tx(lang, "al_skip", chars=esc(" ".join(missing))))
     except EmoError as e:
-        await cb.ctx.bot.send_message(chat, _emo_err_text(e, lang))
+        await bot.send_message(chat, _emo_err_text(e, lang))
     except Exception as e:                                               # noqa: BLE001
-        await report_error(cb.ctx, e, "lt_make")
-        await cb.ctx.bot.send_message(chat, tx(lang, "al_fail"))
+        await report_error(ctx, e, "lt_run")
+        await bot.send_message(chat, tx(lang, "al_fail"))
     finally:
-        await db_del(f"emolock/{uid}")
-        if st is not None:
-            try:
-                await emo_refresh_caption(cb, st)
-            except Exception:                                            # noqa: BLE001
-                pass
+        if not chained:
+            await db_del(f"emolock/{uid}")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -9730,6 +11135,12 @@ async def webhook(req: Request, full_path: str = ""):
         body = await req.json()
     except Exception:
         return JSONResponse({"ok": False, "error": "bad json"}, status_code=400)
+    global _SELF_URL
+    host = (req.headers.get("x-forwarded-host") or req.headers.get("host") or "").split(",")[0].strip()
+    if host:
+        _SELF_URL = f"https://{host}{req.url.path}"
+    if isinstance(body, dict) and body.get("_jt_chain"):                  # v32: automatic hand-over of a long job (see _lt_chain)
+        return await alchain_run(body)
 
     async with new_client() as client:
         token = _http_ctx.set(client)
@@ -9811,7 +11222,7 @@ code{direction:ltr;unicode-bidi:embed;background:#0d1322;border:1px solid var(--
 .foot a{color:var(--acc);text-decoration:none}
 </style></head><body><div class="wrap">
 <div class="hero"><div class="logo">🎬</div><h1>JackTik Bot</h1>
-<div class="sub">TikTok Downloader · Telegram · v31</div>
+<div class="sub">TikTok Downloader · Telegram · v32</div>
 <div class="badge __BADGE__"><span class="dot"></span>__BADGE_TEXT__</div></div>
 __BODY__
 <div class="foot">Made with ♥ by <a href="https://t.me/__DEV__">__DEV_TXT__</a> · <a href="__CH__">Channel</a></div>
