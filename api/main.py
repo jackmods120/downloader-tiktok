@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v32.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v33.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,12 +14,13 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v33: realistic bones, 18 profession object fonts, 33 more animations, 25 more templates.
 What changed in v32
   • NEW object letters: every letter, digit and symbol can be built from real-looking pieces —
     bones (with leather ties and a skull for the i-dot), wood logs, rope, chains, balloons,
     neon tubes, gold pipes, candy canes, bamboo, ice, pearls, jewels, stars, hearts, flowers,
     vines and lightning. They are the first "fonts" of the 🔠 Letter Emoji studio (22 new designs).
-  • 24 new animations: colour changing (hue cycle / pulse / wipe, rainbow tint, colour flash,
+  • 57 new animations (v32: 24, v33: 33): colour changing (hue cycle / pulse / wipe, rainbow tint, colour flash,
     duotone swing, neon hue, strobe), motion (roll, pendulum, flip, tumble, spiral, dance, rubber
     band, camera flash) and PIECE animations (assemble, explode, rattle, wave, breathe, spin,
     drop, construct) where every bone / log / bead moves on its own.
@@ -6960,6 +6961,40 @@ EMO_ANIMS = [
     ("partspin", "🎡", "سووڕانی پارچەکان", "Piece spin", "دوران القطع"),
     ("partdrop", "🪂", "کەوتنی پارچەکان", "Piece drop", "سقوط القطع"),
     ("construct", "🏗", "دروستکردن", "Construct", "بناء"),
+    # ── v33 · more motion (whole letter), more piece animations
+    ('zoombeat', '🔍', 'لێدانی گەورەکردن', 'Zoom beat', 'نبض التكبير'),
+    ('dropin', '⬇️', 'کەوتنە ناو', 'Drop in', 'سقوط'),
+    ('slidein', '➡️', 'خلیسکان', 'Slide in', 'انزلاق'),
+    ('coinspin', '🪙', 'سووڕانی دراو', 'Coin spin', 'دوران العملة'),
+    ('tilt3d', '📐', 'لارکردنەوەی 3D', '3D tilt', 'إمالة ثلاثية'),
+    ('hop', '🐇', 'باز', 'Hop', 'قفزتان'),
+    ('sway', '🎐', 'شۆڕبوونەوە', 'Sway', 'تمايل'),
+    ('pop', '🎉', 'پەڕین', 'Pop', 'فرقعة'),
+    ('glitch', '📺', 'گلیچ', 'Glitch', 'خلل'),
+    ('quake', '🌋', 'بووملەرزە', 'Earthquake', 'زلزال'),
+    ('swirl', '🌪', 'گێژاو', 'Swirl', 'دوامة'),
+    ('figure8', '♾️', 'هێمای ٨', 'Figure eight', 'ثمانية'),
+    ('breathe', '😮\u200d💨', 'هەناسە', 'Breathe', 'تنفس'),
+    ('circle', '⭕', 'بازنە', 'Circle drift', 'دائرة'),
+    ('stomp', '🦶', 'پێدانە زەوی', 'Stomp', 'دعس'),
+    ('rainbeat', '🌈', 'ڕەنگ و لێدان', 'Rainbow beat', 'قوس قزح ونبض'),
+    ('blink', '👁️', 'چاوتروکان', 'Blink', 'رمش'),
+    ('elastic', '🪀', 'ئیلاستیک', 'Elastic', 'مرن'),
+    ('disco', '🕺', 'دیسکۆ', 'Disco', 'ديسكو'),
+    ('domino', '🁢', 'دۆمینۆ', 'Domino', 'دومينو'),
+    ('magnet', '🧲', 'ئاسنڕفێن', 'Magnet', 'مغناطيس'),
+    ('orbitp', '🪐', 'خولانەوەی پارچەکان', 'Piece orbit', 'مدار القطع'),
+    ('popseq', '🍿', 'پەڕینی یەک بە یەک', 'Pop in turn', 'فرقعة متتالية'),
+    ('flyin', '🛬', 'فڕینی پارچەکان', 'Fly in', 'طيران القطع'),
+    ('twist', '🥨', 'پێچان', 'Twist', 'التواء'),
+    ('gravity', '🍂', 'کێشکردنی زەوی', 'Gravity', 'جاذبية'),
+    ('blinkseq', '💡', 'هەڵکردن و کوژاندنەوە', 'Blink in turn', 'وميض متتالي'),
+    ('zipper', '🤐', 'زیپەر', 'Zipper', 'سحاب'),
+    ('jumpseq', '🦘', 'بازدانی یەک بە یەک', 'Jump in turn', 'قفز متتالي'),
+    ('spreadx', '↔️', 'بڵاوبوونەوە', 'Spread', 'انتشار'),
+    ('growp', '🌱', 'گەشەکردن', 'Grow & shrink', 'نمو وانكماش'),
+    ('vortex', '🌀', 'گێژاوی پارچەکان', 'Vortex', 'دوامة القطع'),
+    ('partrainbow', '🌈', 'ڕەنگی پارچەکان', 'Piece rainbow', 'قوس قزح القطع'),
 ]
 EMO_AI = {c[0]: i for i, c in enumerate(EMO_ANIMS)}
 
@@ -7855,29 +7890,6 @@ def _ends(pc):
     return (a, (t0[0] / n0, t0[1] / n0)), (z, (t1[0] / n1, t1[1] / n1))
 
 
-def st_bone(pc, k, ctx):
-    """returns (shaft layer, knob layer): the knobs of every bone are drawn above all shafts."""
-    r = 4.7 * S
-    OL, IV, SH, HL = (88, 66, 50, 255), (243, 235, 218, 255), (226, 212, 186, 255), (255, 254, 248, 255)
-    shaft = _tube(pc, 6.6, OL, IV, SH, HL, ow=1.5, hl=0.30, sh=0.30)
-    kn = _new()
-    d = ImageDraw.Draw(kn)
-    cs = []
-    for (p, t) in _ends(pc):
-        nx, ny = -t[1], t[0]
-        for sg in (-1, 1):
-            cs.append((p[0] + nx * sg * r * 0.70 - t[0] * 0.4 * S, p[1] + ny * sg * r * 0.70 - t[1] * 0.4 * S))
-    for c in cs:
-        _disc(d, c, r + 1.3 * S, OL)
-    for c in cs:
-        _disc(d, c, r, IV)
-    for c in cs:
-        _disc(d, (c[0] + 0.8 * S, c[1] + 1.0 * S), r * 0.62, SH)
-        _disc(d, (c[0] - 0.2 * S, c[1] - 0.3 * S), r * 0.82, IV)
-        _disc(d, (c[0] - 1.2 * S, c[1] - 1.4 * S), r * 0.26, HL)
-    return shaft, kn
-
-
 def tie_bone(p, t, ctx):
     im = _new()
     d = ImageDraw.Draw(im)
@@ -7915,7 +7927,7 @@ def skull(c, size):
 
 def dot_bone(p, ctx):
     if ctx["ch"] in "ij":
-        return skull(p, 4.8 * S)
+        return skull(p, 5.6 * S)
     im = _new()
     d = ImageDraw.Draw(im)
     _disc(d, p, 5.0 * S, (88, 66, 50, 255))
@@ -8277,6 +8289,507 @@ def st_lightning(pc, k, ctx):
     return im
 
 
+# ───────────── v33 · realistic bone + profession styles ─────────────
+def _shift(im, dx, dy):
+    return ImageChops.offset(im, int(dx), int(dy))
+
+
+def _shade(mask, base, shade, light, outline, rr, ow=1.5, rim=1.0):
+    """3D look for ANY silhouette: dark rim lower-right, light rim upper-left, soft edge darkening, outline.
+    works on a cropped box so it stays cheap."""
+    bb = mask.getbbox()
+    if not bb:
+        return _new()
+    pad = int(6 * S)
+    box = (max(0, bb[0] - pad), max(0, bb[1] - pad), min(T, bb[2] + pad), min(T, bb[3] + pad))
+    m = mask.crop(box)
+    w, h = m.size
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ring = m.filter(ImageFilter.MaxFilter(int(2 * ow * S) // 2 * 2 + 1))
+    out.paste(Image.new("RGBA", (w, h), outline), (0, 0), ring)
+    out.paste(Image.new("RGBA", (w, h), base), (0, 0), m)
+    inner = m.filter(ImageFilter.GaussianBlur(2.0 * S))
+    edge = ImageChops.subtract(m, inner)
+    edge = edge.point([min(255, int(v * 1.6)) for v in range(256)])
+    sh = ImageChops.multiply(m, ImageChops.invert(_shift(m, -1.5 * S, -2.0 * S)))
+    sh = sh.filter(ImageFilter.GaussianBlur(1.1 * S)).point([min(255, int(v * 1.5 * rim)) for v in range(256)])
+    sh = ImageChops.lighter(sh, edge.point([int(v * 0.55) for v in range(256)]))
+    out.paste(Image.new("RGBA", (w, h), shade), (0, 0), ImageChops.multiply(sh, m))
+    hl = ImageChops.multiply(m, ImageChops.invert(_shift(m, 1.4 * S, 1.9 * S)))
+    hl = hl.filter(ImageFilter.GaussianBlur(1.0 * S)).point([min(255, int(v * 1.3 * rim)) for v in range(256)])
+    out.paste(Image.new("RGBA", (w, h), light), (0, 0), ImageChops.multiply(hl, m))
+    full = _new()
+    full.paste(out, box[:2])
+    return full
+
+
+def _speckle(layer, mask, rr, n, col, rmin=0.25, rmax=0.7, alpha=70):
+    """pores / grain: tiny blobs clipped to the silhouette."""
+    bb = mask.getbbox()
+    if not bb:
+        return layer
+    sp = _new()
+    d = ImageDraw.Draw(sp)
+    for _ in range(n):
+        x, y = rr.uniform(bb[0], bb[2]), rr.uniform(bb[1], bb[3])
+        r = rr.uniform(rmin, rmax) * S
+        d.ellipse((x - r, y - r * rr.uniform(0.7, 1.2), x + r, y + r), fill=col + (rr.randint(alpha // 2, alpha),))
+    layer.alpha_composite(_clip(sp, Image.merge("RGBA", (mask, mask, mask, mask))))
+    return layer
+
+
+def _swell(pc, w0, w1, frac=0.28):
+    """shaft outline polygon: narrow middle (w0) flaring to w1 near both ends — like a long bone."""
+    dp = _dense(pc, 1.2)
+    n = len(dp)
+    L, acc = [], [0.0]
+    for i in range(1, n):
+        acc.append(acc[-1] + math.hypot(dp[i][0] - dp[i - 1][0], dp[i][1] - dp[i - 1][1]))
+    tot = acc[-1] or 1.0
+    A, B = [], []
+    for i, p in enumerate(dp):
+        u = acc[i] / tot
+        e = min(u, 1 - u) / frac
+        e = max(0.0, 1.0 - min(1.0, e))
+        wv = (w0 + (w1 - w0) * e * e * (3 - 2 * e)) * S / 2
+        tx, ty = _tang(dp, i)
+        A.append((p[0] - ty * wv, p[1] + tx * wv))
+        B.append((p[0] + ty * wv, p[1] - tx * wv))
+    return A + B[::-1]
+
+
+def st_bone(pc, k, ctx):
+    """a real-looking bone: tapered shaft, two uneven lobes at each end, pores, hairline cracks, ivory colour."""
+    rr = random.Random(ctx["seed"] * 31 + k)
+    OL, IV, SH, HL = (84, 62, 42, 255), (238, 226, 198, 255), (168, 146, 108, 255), (255, 252, 238, 255)
+    m = _new()
+    ImageDraw.Draw(m).polygon(_swell(pc, 5.0, 6.8), fill=(255, 255, 255, 255))
+    sm = m.getchannel("A")
+    shaft = _shade(sm, IV, SH, HL, OL, rr, ow=1.5)
+    d = ImageDraw.Draw(shaft)
+    dp = _dense(pc, 2.0)
+    for _ in range(2):                                   # hairline cracks / grain along the shaft
+        i0 = rr.randint(0, max(0, len(dp) - 8))
+        seg = dp[i0:i0 + rr.randint(4, 8)]
+        if len(seg) > 2:
+            o = rr.uniform(-1.4, 1.4) * S
+            pts = [(q[0] + o * (1 if j % 2 else -0.5), q[1] + o * 0.4) for j, q in enumerate(seg)]
+            d.line(pts, fill=(150, 126, 90, 120), width=max(1, int(0.45 * S)))
+    _speckle(shaft, sm, rr, 34, (150, 126, 92), alpha=95)
+    knob = _new()
+    for (p, t) in _ends(pc):
+        nx, ny = -t[1], t[0]
+        for sg, rad in ((-1, 4.7), (1, 4.2)):
+            c = (p[0] + nx * sg * rad * 0.92 - t[0] * 0.5 * S, p[1] + ny * sg * rad * 0.92 - t[1] * 0.5 * S)
+            r = rad * S
+            lm = _new()
+            ImageDraw.Draw(lm).ellipse((c[0] - r, c[1] - r * 0.95, c[0] + r, c[1] + r), fill=(255, 255, 255, 255))
+            lm = lm.getchannel("A")
+            lb = _shade(lm, IV, SH, HL, OL, rr, ow=1.4, rim=1.2)
+            _speckle(lb, lm, rr, 14, (150, 126, 92), alpha=90)
+            knob.alpha_composite(lb)
+    return shaft, knob
+
+
+def _sprite(w, h):
+    im = Image.new("RGBA", (int(w * S), int(h * S)), (0, 0, 0, 0))
+    return im, ImageDraw.Draw(im)
+
+
+def _stamp(im, pc, step, fn, first=0.0):
+    """fn(j, p, angle) draws one object at every `step` px along the path"""
+    pts, dp = _along(pc, step * S)
+    for j, (p, i) in enumerate(pts):
+        tx, ty = _tang(dp, i)
+        fn(j, p, math.atan2(ty, tx))
+
+
+def _stamp_img(im, pc, step, mk):
+    def f(j, p, a):
+        spr = mk(j)
+        _rot_paste(im, spr, p, a)
+    _stamp(im, pc, step, f)
+
+
+def _ball(d, p, r, col, ol=None):
+    ol = ol or tuple(int(c * 0.4) for c in col)
+    _disc(d, p, r + 0.7 * S, ol + (255,))
+    _disc(d, p, r, col + (255,))
+    _disc(d, (p[0] + r * 0.2, p[1] + r * 0.28), r * 0.66, tuple(int(c * 0.72) for c in col) + (255,))
+    _disc(d, (p[0] - r * 0.08, p[1] - r * 0.1), r * 0.76, col + (255,))
+    _disc(d, (p[0] - r * 0.34, p[1] - r * 0.38), r * 0.26, (255, 255, 255, 235))
+
+
+def _norm_off(dp, i, o):
+    tx, ty = _tang(dp, i)
+    return (-ty * o, tx * o)
+
+
+def st_pencil(pc, k, ctx):
+    cols = [((250, 200, 40), (214, 150, 20), (255, 236, 140), (110, 70, 8)), ((70, 160, 250), (40, 100, 200), (160, 210, 255), (20, 50, 110)),
+            ((240, 70, 70), (190, 40, 40), (255, 150, 140), (100, 20, 20))][ctx["si"] % 3]
+    im = _tube(pc, 6.4, cols[3] + (255,), cols[0] + (255,), cols[1] + (255,), cols[2] + (255,), ow=1.3, hl=0.26)
+    d = ImageDraw.Draw(im)
+    _line(d, pc, 1.0 * S, cols[1] + (255,))
+    (a, ta), (z, tz) = _ends(pc)
+    nx, ny = -tz[1], tz[0]
+    w = 3.2 * S
+    base = (z[0] - tz[0] * 0.5 * S, z[1] - tz[1] * 0.5 * S)
+    tip = (z[0] + tz[0] * 6.0 * S, z[1] + tz[1] * 6.0 * S)
+    d.polygon([(base[0] + nx * w, base[1] + ny * w), (base[0] - nx * w, base[1] - ny * w), tip], fill=(240, 204, 150, 255), outline=(110, 70, 30, 255))
+    t2 = (z[0] + tz[0] * 4.0 * S, z[1] + tz[1] * 4.0 * S)
+    ww = w * 0.34
+    d.polygon([(t2[0] + nx * ww, t2[1] + ny * ww), (t2[0] - nx * ww, t2[1] - ny * ww), tip], fill=(56, 56, 66, 255))
+    nx, ny = -ta[1], ta[0]
+    for off, ln, col in ((0.5, 3.4, (196, 200, 210)), (3.9, 3.8, (246, 130, 150))):
+        b0 = (a[0] + ta[0] * off * S, a[1] + ta[1] * off * S)
+        b1 = (a[0] + ta[0] * (off + ln) * S, a[1] + ta[1] * (off + ln) * S)
+        d.polygon([(b0[0] + nx * w, b0[1] + ny * w), (b0[0] - nx * w, b0[1] - ny * w), (b1[0] - nx * w, b1[1] - ny * w), (b1[0] + nx * w, b1[1] + ny * w)],
+                  fill=col + (255,), outline=(90, 70, 70, 255))
+    return im
+
+
+def st_pills(pc, k, ctx):
+    pal = [((230, 50, 60), (250, 250, 250)), ((50, 130, 240), (252, 214, 60)), ((40, 180, 100), (250, 250, 250)), ((240, 130, 40), (250, 250, 250))][ctx["si"] % 4]
+    n = len(pc)
+    m = n // 2
+    ol = (70, 50, 60, 255)
+    A = _tube(pc[:m + 1], 6.8, ol, pal[0] + (255,), tuple(int(c * 0.7) for c in pal[0]) + (255,), (255, 255, 255, 255), ow=1.3, hl=0.3)
+    Bq = _tube(pc[m:], 6.8, ol, pal[1] + (255,), tuple(int(c * 0.78) for c in pal[1]) + (255,), (255, 255, 255, 255), ow=1.3, hl=0.3)
+    Bq.alpha_composite(A)
+    return Bq
+
+
+def st_brick(pc, k, ctx):
+    rr = random.Random(ctx["seed"] * 7 + k)
+    im = _new()
+
+    def mk(j):
+        spr, d = _sprite(11.5, 8.4)
+        cx, cy = spr.width / 2, spr.height / 2
+        c = rr.choice([(196, 84, 58), (184, 74, 52), (208, 96, 66), (170, 66, 46)])
+        d.rounded_rectangle((cx - 5.1 * S, cy - 3.3 * S, cx + 5.1 * S, cy + 3.3 * S), radius=0.8 * S, fill=(88, 36, 26, 255))
+        d.rounded_rectangle((cx - 4.5 * S, cy - 2.7 * S, cx + 4.5 * S, cy + 2.7 * S), radius=0.6 * S, fill=c + (255,))
+        d.rectangle((cx - 4.5 * S, cy + 1.6 * S, cx + 4.5 * S, cy + 2.7 * S), fill=tuple(int(v * 0.8) for v in c) + (255,))
+        d.rectangle((cx - 4.5 * S, cy - 2.7 * S, cx + 4.5 * S, cy - 1.8 * S), fill=tuple(min(255, v + 36) for v in c) + (255,))
+        for _ in range(7):
+            x, y = cx + rr.uniform(-4, 4) * S, cy + rr.uniform(-2.2, 2.2) * S
+            d.ellipse((x - 0.3 * S, y - 0.3 * S, x + 0.3 * S, y + 0.3 * S), fill=(120, 50, 36, 160))
+        return spr
+    _stamp_img(im, pc, 8.6, mk)
+    return im
+
+
+def _gear_poly(c, r, n, rot):
+    out = []
+    for a in range(n * 4):
+        ang = rot + a * (2 * math.pi / (n * 4))
+        rad = r if (a % 4) in (1, 2) else r * 0.78
+        out.append((c[0] + rad * math.cos(ang), c[1] + rad * math.sin(ang)))
+    return out
+
+
+def st_gears(pc, k, ctx):
+    im = _new()
+    d = ImageDraw.Draw(im)
+    pts, dp = _along(pc, 8.6 * S)
+    for j, (p, i) in enumerate(pts):
+        steel = j % 2 == 0
+        col = (168, 176, 190) if steel else (206, 140, 70)
+        dk = tuple(int(v * 0.45) for v in col)
+        r = 5.5 * S
+        d.polygon(_gear_poly(p, r + 0.7 * S, 8, j * 0.4), fill=dk + (255,))
+        d.polygon(_gear_poly(p, r, 8, j * 0.4), fill=col + (255,))
+        _disc(d, p, r * 0.66, tuple(int(v * 0.78) for v in col) + (255,))
+        _disc(d, (p[0] - 0.4 * S, p[1] - 0.5 * S), r * 0.62, tuple(min(255, v + 24) for v in col) + (255,))
+        _disc(d, p, r * 0.26, dk + (255,))
+        _disc(d, (p[0] - r * 0.3, p[1] - r * 0.34), r * 0.12, (255, 255, 255, 220))
+    return im
+
+
+def st_pipe(pc, k, ctx):
+    im = _tube(pc, 6.0, (92, 46, 24, 255), (214, 130, 82, 255), (156, 82, 46, 255), (250, 206, 160, 255), ow=1.3, hl=0.3, spec=(255, 255, 255, 200))
+    d = ImageDraw.Draw(im)
+    for (p, t) in _ends(pc):
+        nx, ny = -t[1], t[0]
+        q = (p[0] - t[0] * 1.2 * S, p[1] - t[1] * 1.2 * S)
+        a, b = (q[0] - nx * 4.4 * S, q[1] - ny * 4.4 * S), (q[0] + nx * 4.4 * S, q[1] + ny * 4.4 * S)
+        _line(d, [a, b], 3.4 * S, (60, 64, 76, 255))
+        _line(d, [a, b], 2.4 * S, (176, 184, 198, 255))
+        _line(d, [(a[0] + 0.5 * S, a[1] - 0.6 * S), (b[0] - 0.5 * S, b[1] - 0.6 * S)], 0.7 * S, (240, 244, 250, 255))
+        for sg in (-1, 1):
+            _disc(d, (q[0] + nx * 3.2 * S * sg, q[1] + ny * 3.2 * S * sg), 0.5 * S, (50, 54, 64, 255))
+    return im
+
+
+def st_chalk(pc, k, ctx):
+    rr = random.Random(ctx["seed"] * 5 + k)
+    g = _new()
+    _line(ImageDraw.Draw(g), pc, 9 * S, (255, 255, 255, 90))
+    im = _blur(g, 2.2 * S)
+    d = ImageDraw.Draw(im)
+    _line(d, pc, 5.4 * S, (238, 240, 236, 255))
+    dp = _dense(pc, 1.4)
+    for i, p in enumerate(dp):
+        for _ in range(2):
+            nx, ny = _norm_off(dp, i, rr.uniform(-3.4, 3.4) * S)
+            r = rr.uniform(0.25, 0.7) * S
+            col = (255, 255, 255, rr.randint(70, 220)) if rr.random() < 0.6 else (200, 204, 198, rr.randint(60, 160))
+            d.ellipse((p[0] + nx - r, p[1] + ny - r, p[0] + nx + r, p[1] + ny + r), fill=col)
+    for _ in range(26):
+        p = rr.choice(dp)
+        x, y = p[0] + rr.uniform(-6, 6) * S, p[1] + rr.uniform(-6, 7) * S
+        r = rr.uniform(0.2, 0.5) * S
+        d.ellipse((x - r, y - r, x + r, y + r), fill=(255, 255, 255, rr.randint(60, 150)))
+    return im
+
+
+def st_pasta(pc, k, ctx):
+    rr = random.Random(ctx["seed"] * 3 + k)
+    dp = _dense(pc, 2.0)
+    im = _new()
+    for off, col in ((-1.7, (236, 190, 88)), (1.7, (240, 198, 98)), (0.0, (250, 214, 120))):
+        pts = []
+        for i, p in enumerate(dp):
+            nx, ny = _norm_off(dp, i, (off + 0.8 * math.sin(i * 0.5 + off * 3)) * S)
+            pts.append((p[0] + nx, p[1] + ny))
+        im.alpha_composite(_tube(pts, 3.0, (150, 100, 30, 255), col + (255,), (214, 160, 60, 255), (255, 240, 180, 255), ow=0.8, hl=0.3))
+    d = ImageDraw.Draw(im)
+    for _ in range(3):                                   # a drop of tomato sauce
+        p = rr.choice(dp)
+        _disc(d, (p[0] + rr.uniform(-2, 2) * S, p[1] + rr.uniform(-2, 2) * S), rr.uniform(0.7, 1.2) * S, (214, 48, 36, 255))
+    return im
+
+
+def st_bread(pc, k, ctx):
+    rr = random.Random(ctx["seed"] * 9 + k)
+    im = _tube(pc, 7.6, (112, 62, 22, 255), (216, 154, 74, 255), (166, 100, 40, 255), (244, 200, 130, 255), ow=1.4, hl=0.3)
+    d = ImageDraw.Draw(im)
+    pts, dp = _along(pc, 6.2 * S)
+    for p, i in pts[1:]:
+        tx, ty = _tang(dp, i)
+        nx, ny = -ty, tx
+        a = (p[0] - nx * 2.4 * S - tx * 1.4 * S, p[1] - ny * 2.4 * S - ty * 1.4 * S)
+        b = (p[0] + nx * 2.4 * S + tx * 1.4 * S, p[1] + ny * 2.4 * S + ty * 1.4 * S)
+        _line(d, [a, b], 1.9 * S, (130, 74, 28, 255))
+        _line(d, [(a[0] + 0.3 * S, a[1] - 0.3 * S), (b[0] + 0.3 * S, b[1] - 0.3 * S)], 1.0 * S, (252, 226, 170, 255))
+    for _ in range(18):
+        p = rr.choice(dp)
+        x, y = p[0] + rr.uniform(-3, 3) * S, p[1] + rr.uniform(-3, 3) * S
+        d.ellipse((x - 0.3 * S, y - 0.3 * S, x + 0.3 * S, y + 0.3 * S), fill=(255, 246, 222, 200))
+    return im
+
+
+def st_coins(pc, k, ctx):
+    im = _new()
+    d = ImageDraw.Draw(im)
+    pts, dp = _along(pc, 6.4 * S)
+    for j, (p, i) in enumerate(pts):
+        r = 4.6 * S
+        _disc(d, p, r + 0.7 * S, (110, 72, 8, 255))
+        _disc(d, p, r, (244, 190, 40, 255))
+        _disc(d, p, r * 0.76, (255, 220, 96, 255), (200, 140, 20, 255), 0.5 * S)
+        _disc(d, (p[0] + 0.5 * S, p[1] + 0.6 * S), r * 0.5, (228, 168, 28, 255))
+        _line(d, [(p[0] - 0.4 * S, p[1] - 1.8 * S), (p[0] - 0.4 * S, p[1] + 1.8 * S)], 0.7 * S, (150, 100, 10, 255))
+        _disc(d, (p[0] - r * 0.45, p[1] - r * 0.5), 0.9 * S, (255, 255, 240, 235))
+    return im
+
+
+def st_circuit(pc, k, ctx):
+    g = _new()
+    _line(ImageDraw.Draw(g), pc, 10 * S, (60, 255, 160, 150))
+    im = _blur(g, 3.0 * S)
+    im.alpha_composite(_tube(pc, 5.0, (4, 36, 28, 255), (16, 96, 64, 255), (10, 66, 46, 255), (60, 170, 110, 255), ow=1.0, hl=0.22))
+    d = ImageDraw.Draw(im)
+    _line(d, pc, 1.7 * S, (140, 255, 190, 255))
+    _line(d, pc, 0.7 * S, (240, 255, 246, 255))
+    for (p, t) in _ends(pc):
+        _disc(d, p, 3.1 * S, (4, 36, 28, 255))
+        _disc(d, p, 2.5 * S, (232, 188, 70, 255))
+        _disc(d, p, 1.0 * S, (20, 40, 34, 255))
+        _disc(d, (p[0] - 0.8 * S, p[1] - 0.9 * S), 0.5 * S, (255, 250, 220, 255))
+    return im
+
+
+def st_molecule(pc, k, ctx):
+    im = _new()
+    d = ImageDraw.Draw(im)
+    _line(d, pc, 2.6 * S, (60, 66, 80, 255))
+    _line(d, pc, 1.5 * S, (200, 206, 218, 255))
+    pts, dp = _along(pc, 11 * S)
+    cols = [(230, 60, 60), (240, 240, 244), (60, 120, 240), (90, 90, 100), (240, 190, 40)]
+    for j, (p, i) in enumerate(pts):
+        c = cols[(j + ctx["si"]) % 5]
+        _ball(d, p, (5.0 if j % 2 == 0 else 3.6) * S, c, (40, 44, 56))
+    for p in (dp[0], dp[-1]):
+        _ball(d, p, 3.6 * S, cols[(ctx["si"] + 1) % 5], (40, 44, 56))
+    return im
+
+
+def st_denim(pc, k, ctx):
+    im = _tube(pc, 7.6, (18, 36, 78, 255), (58, 98, 160, 255), (36, 68, 122, 255), (118, 160, 214, 255), ow=1.3, hl=0.26)
+    d = ImageDraw.Draw(im)
+    dp = _dense(pc, 1.0)
+    for side in (-1, 1):
+        run = 0.0
+        for i in range(1, len(dp) - 1):
+            run += math.hypot(dp[i][0] - dp[i - 1][0], dp[i][1] - dp[i - 1][1])
+            if (run // (2.6 * S)) % 2 == 0:
+                nx, ny = _norm_off(dp, i, side * 2.7 * S)
+                tx, ty = _tang(dp, i)
+                a = (dp[i][0] + nx, dp[i][1] + ny)
+                b = (a[0] + tx * 1.5 * S, a[1] + ty * 1.5 * S)
+                d.line([a, b], fill=(244, 150, 50, 255), width=max(1, int(0.75 * S)))
+    rr = random.Random(ctx["seed"] + k)
+    for _ in range(36):
+        p = rr.choice(dp)
+        x, y = p[0] + rr.uniform(-3, 3) * S, p[1] + rr.uniform(-3, 3) * S
+        d.line([(x, y), (x + 0.9 * S, y + 0.9 * S)], fill=(150, 186, 232, 90), width=max(1, int(0.4 * S)))
+    return im
+
+
+PAINT = [(236, 50, 60), (250, 190, 30), (50, 150, 240), (60, 190, 100), (190, 70, 220), (250, 120, 40)]
+
+
+def st_paint(pc, k, ctx):
+    c = PAINT[(k + ctx["si"]) % len(PAINT)]
+    dk = tuple(int(v * 0.55) for v in c)
+    im = _tube(pc, 7.0, dk + (255,), c + (255,), tuple(int(v * 0.72) for v in c) + (255,), tuple(min(255, v + 90) for v in c) + (255,), ow=1.2, hl=0.34, spec=(255, 255, 255, 230))
+    d = ImageDraw.Draw(im)
+    z = max(pc, key=lambda q: q[1])
+    _disc(d, (z[0], z[1] + 4.6 * S), 1.7 * S, dk + (255,))
+    _disc(d, (z[0], z[1] + 4.6 * S), 1.2 * S, c + (255,))
+    _line(d, [(z[0], z[1] + 2.0 * S), (z[0], z[1] + 4.0 * S)], 2.0 * S, c + (255,))
+    return im
+
+
+def st_film(pc, k, ctx):
+    im = _tube(pc, 8.6, (8, 8, 12, 255), (34, 34, 40, 255), None, None, ow=0.9)
+    d = ImageDraw.Draw(im)
+    _line(d, pc, 4.4 * S, (112, 142, 172, 255))
+    _line(d, pc, 1.6 * S, (176, 204, 230, 255))
+    dp = _dense(pc, 1.0)
+    pts, dq = _along(pc, 4.2 * S)
+    for p, i in pts:
+        for side in (-1, 1):
+            nx, ny = _norm_off(dq, i, side * 3.6 * S)
+            _disc(d, (p[0] + nx, p[1] + ny), 0.85 * S, (236, 236, 230, 255))
+    pts, dq = _along(pc, 8.4 * S)
+    for p, i in pts[1:]:
+        nx, ny = _norm_off(dq, i, 2.4 * S)
+        d.line([(p[0] - nx, p[1] - ny), (p[0] + nx, p[1] + ny)], fill=(14, 14, 18, 255), width=max(1, int(0.8 * S)))
+    return im
+
+
+def st_wheat(pc, k, ctx):
+    im = _tube(pc, 2.4, (110, 80, 20, 255), (204, 160, 60, 255), None, (244, 214, 120, 255), ow=0.7, hl=0.3)
+    d = ImageDraw.Draw(im)
+    pts, dp = _along(pc, 5.0 * S)
+
+    def grain(c, ang):
+        spr, g = _sprite(8, 5)
+        g.ellipse((0.6 * S, 0.8 * S, 7.4 * S, 4.2 * S), fill=(236, 188, 66, 255), outline=(150, 100, 20, 255), width=int(0.6 * S))
+        g.line([(1.5 * S, 2.5 * S), (6.5 * S, 2.5 * S)], fill=(255, 232, 150, 255), width=max(1, int(0.6 * S)))
+        _rot_paste(im, spr, c, ang)
+    for j, (p, i) in enumerate(pts):
+        tx, ty = _tang(dp, i)
+        a0 = math.atan2(ty, tx)
+        for sg in (-1, 1):
+            c = (p[0] + math.cos(a0 + sg * 1.0) * 3.4 * S, p[1] + math.sin(a0 + sg * 1.0) * 3.4 * S)
+            grain(c, a0 + sg * 0.62)
+    return im
+
+
+def st_hose(pc, k, ctx):
+    im = _tube(pc, 7.0, (80, 10, 10, 255), (214, 44, 44, 255), (160, 26, 26, 255), (255, 140, 130, 255), ow=1.3, hl=0.28)
+    d = ImageDraw.Draw(im)
+    pts, dp = _along(pc, 3.6 * S)
+    for p, i in pts[1:]:
+        nx, ny = _norm_off(dp, i, 3.2 * S)
+        d.line([(p[0] - nx, p[1] - ny), (p[0] + nx, p[1] + ny)], fill=(120, 18, 18, 190), width=max(1, int(0.8 * S)))
+    for (p, t) in _ends(pc):
+        nx, ny = -t[1], t[0]
+        q = (p[0] - t[0] * 1.0 * S, p[1] - t[1] * 1.0 * S)
+        a, b = (q[0] - nx * 4.2 * S, q[1] - ny * 4.2 * S), (q[0] + nx * 4.2 * S, q[1] + ny * 4.2 * S)
+        _line(d, [a, b], 3.6 * S, (96, 62, 10, 255))
+        _line(d, [a, b], 2.6 * S, (240, 190, 70, 255))
+        _line(d, [(a[0] + 0.5 * S, a[1] - 0.6 * S), (b[0] - 0.5 * S, b[1] - 0.6 * S)], 0.7 * S, (255, 246, 200, 255))
+    return im
+
+
+def st_balls(pc, k, ctx):
+    im = _new()
+    d = ImageDraw.Draw(im)
+    pts, dp = _along(pc, 9.0 * S)
+    for j, (p, i) in enumerate(pts):
+        r = 4.7 * S
+        kind = (j + ctx["si"]) % 3
+        if kind == 0:
+            _ball(d, p, r, (200, 230, 40), (70, 90, 10))
+            for sg in (-1, 1):
+                d.arc((p[0] - r * 0.2 + sg * r * 0.9 - r, p[1] - r, p[0] - r * 0.2 + sg * r * 0.9 + r, p[1] + r), 90 + 90 * sg - 55, 90 + 90 * sg + 55, fill=(255, 255, 255, 255), width=max(1, int(0.8 * S)))
+        elif kind == 1:
+            _ball(d, p, r, (236, 120, 40), (90, 40, 10))
+            _line(d, [(p[0] - r, p[1]), (p[0] + r, p[1])], 0.7 * S, (70, 30, 10, 255))
+            _line(d, [(p[0], p[1] - r), (p[0], p[1] + r)], 0.7 * S, (70, 30, 10, 255))
+            d.arc((p[0] - r * 1.6, p[1] - r, p[0] - r * 0.2, p[1] + r), -60, 60, fill=(70, 30, 10, 255), width=max(1, int(0.7 * S)))
+        else:
+            _ball(d, p, r, (246, 246, 246), (40, 40, 44))
+            pent = [(p[0] + r * 0.42 * math.cos(math.radians(-90 + 72 * a)), p[1] + r * 0.42 * math.sin(math.radians(-90 + 72 * a))) for a in range(5)]
+            d.polygon(pent, fill=(30, 30, 36, 255))
+            for q in pent:
+                _line(d, [q, (p[0] + (q[0] - p[0]) * 2.1, p[1] + (q[1] - p[1]) * 2.1)], 0.6 * S, (30, 30, 36, 255))
+    return im
+
+
+def st_ruler(pc, k, ctx):
+    im = _tube(pc, 7.4, (110, 80, 20, 255), (250, 222, 128, 255), (222, 186, 90, 255), (255, 246, 190, 255), ow=1.2, hl=0.26)
+    d = ImageDraw.Draw(im)
+    pts, dp = _along(pc, 2.7 * S)
+    for j, (p, i) in enumerate(pts):
+        ln = 3.0 if j % 5 == 0 else 1.7
+        nx, ny = _norm_off(dp, i, 1.0)
+        a = (p[0] + nx * 3.4 * S, p[1] + ny * 3.4 * S)
+        b = (p[0] + nx * (3.4 - ln) * S, p[1] + ny * (3.4 - ln) * S)
+        d.line([a, b], fill=(70, 50, 10, 255), width=max(1, int(0.55 * S)))
+    return im
+
+
+
+DOTCOL = {"pencil": (246, 130, 150), "pills": (230, 50, 60), "brick": (196, 84, 58), "pipe": (214, 130, 82), "pasta": (240, 196, 96),
+          "bread": (216, 154, 74), "circuit": (232, 188, 70), "denim": (58, 98, 160), "paint": (236, 50, 60), "film": (112, 142, 172),
+          "wheat": (236, 188, 66), "hose": (214, 44, 44), "ruler": (250, 222, 128), "chalk": (240, 242, 238), "molecule": (60, 120, 240),
+          "gears": (168, 176, 190), "coins": (244, 190, 40), "balls": (200, 230, 40)}
+
+
+def dot_generic(p, style):
+    im = _new()
+    d = ImageDraw.Draw(im)
+    c = DOTCOL.get(style, (240, 240, 240))
+    if style == "gears":
+        d.polygon(_gear_poly(p, 5.4 * S, 8, 0.3), fill=(60, 70, 84, 255))
+        d.polygon(_gear_poly(p, 4.8 * S, 8, 0.3), fill=c + (255,))
+        _disc(d, p, 1.5 * S, (60, 70, 84, 255))
+    elif style == "coins":
+        _disc(d, p, 5.2 * S, (110, 72, 8, 255))
+        _disc(d, p, 4.5 * S, c + (255,))
+        _disc(d, p, 3.4 * S, (255, 220, 96, 255), (200, 140, 20, 255), 0.5 * S)
+    elif style == "brick":
+        d.rounded_rectangle((p[0] - 4.6 * S, p[1] - 3.4 * S, p[0] + 4.6 * S, p[1] + 3.4 * S), radius=0.8 * S, fill=(88, 36, 26, 255))
+        d.rounded_rectangle((p[0] - 4.0 * S, p[1] - 2.8 * S, p[0] + 4.0 * S, p[1] + 2.8 * S), radius=0.6 * S, fill=c + (255,))
+    elif style == "chalk":
+        for i in range(30):
+            a = i * 2.4
+            r = (i % 7) * 0.55 * S
+            _disc(d, (p[0] + r * math.cos(a), p[1] + r * math.sin(a)), 1.1 * S, (245, 246, 242, 200))
+    elif style == "circuit":
+        _disc(d, p, 3.6 * S, (4, 36, 28, 255))
+        _disc(d, p, 2.9 * S, c + (255,))
+        _disc(d, p, 1.1 * S, (20, 40, 34, 255))
+    else:
+        _ball(d, p, 4.6 * S, c, tuple(int(v * 0.35) for v in c))
+    return im
+
 # key: (piece fn, tie fn, dot fn, max piece length (px @1x), corner break°, tie rule, mono, base hue 0..1)
 STYLES = {
     "bone": (st_bone, tie_bone, dot_bone, 40, 28, "joint", True, 0.10),
@@ -8296,6 +8809,24 @@ STYLES = {
     "flowers": (st_flowers, None, None, 34, 0, None, False, 0.0),
     "vine": (st_vine, None, None, 0, 0, None, False, 0.33),
     "lightning": (st_lightning, None, None, 0, 0, None, False, 0.60),
+    "pencil": (st_pencil, None, None, 40, 30, None, False, 0.13),
+    "pills": (st_pills, None, None, 30, 30, None, False, 0.98),
+    "brick": (st_brick, None, None, 34, 0, None, False, 0.04),
+    "gears": (st_gears, None, None, 34, 0, None, False, 0.60),
+    "pipe": (st_pipe, None, None, 40, 30, None, False, 0.06),
+    "chalk": (st_chalk, None, None, 0, 0, None, True, 0.0),
+    "pasta": (st_pasta, None, None, 0, 0, None, False, 0.12),
+    "bread": (st_bread, None, None, 0, 0, None, False, 0.08),
+    "coins": (st_coins, None, None, 34, 0, None, False, 0.12),
+    "circuit": (st_circuit, None, None, 36, 30, None, False, 0.40),
+    "molecule": (st_molecule, None, None, 34, 0, None, False, 0.0),
+    "denim": (st_denim, None, None, 0, 0, None, False, 0.60),
+    "paint": (st_paint, None, None, 40, 30, None, False, 0.0),
+    "film": (st_film, None, None, 0, 0, None, False, 0.58),
+    "wheat": (st_wheat, None, None, 0, 0, None, False, 0.12),
+    "hose": (st_hose, None, None, 0, 0, None, False, 0.0),
+    "balls": (st_balls, None, None, 34, 0, None, False, 0.2),
+    "ruler": (st_ruler, None, None, 0, 0, None, False, 0.13),
 }
 STYLE_KEYS = tuple(STYLES)
 CHARS = frozenset(G)
@@ -8345,6 +8876,8 @@ def build(ch, style, k=1.0, cy=50.0, seed=0):
             p = _tp(s[0], cx)
             if dotfn:
                 pieces.append(dotfn(p, ctx))
+            elif style in DOTCOL:
+                pieces.append(dot_generic(p, style))
             else:
                 im = _new()
                 d = ImageDraw.Draw(im)
@@ -8478,14 +9011,34 @@ OBJ_FONTS = [
     ("obj_flowers",   "🌸", "گوڵ", "Flowers", "زهور"),
     ("obj_vine",      "🌿", "ڕووەک", "Vines", "كروم"),
     ("obj_lightning", "⚡", "بروسکە", "Lightning", "برق"),
+    # ── v33 · professions
+    ("obj_pencil",    "✏️", "مدادی قوتابی", "Pencils (student)", "أقلام (طالب)"),
+    ("obj_pills",     "💊", "حەبی پزیشک", "Pills (doctor)", "حبوب (طبيب)"),
+    ("obj_brick",     "🧱", "خشتی بیناساز", "Bricks (builder)", "طوب (بنّاء)"),
+    ("obj_gears",     "⚙️", "گێڕی ئەندازیار", "Gears (engineer)", "تروس (مهندس)"),
+    ("obj_pipe",      "🔧", "بۆری بۆریچی", "Pipes (plumber)", "أنابيب (سبّاك)"),
+    ("obj_chalk",     "🧑‍🏫", "تەباشیری مامۆستا", "Chalk (teacher)", "طباشير (معلم)"),
+    ("obj_pasta",     "🍝", "ماکەرۆنی شێف", "Pasta (chef)", "معكرونة (طاهٍ)"),
+    ("obj_bread",     "🥖", "نانی نانەوا", "Bread (baker)", "خبز (خبّاز)"),
+    ("obj_coins",     "🪙", "دراوی ژمێریار", "Coins (accountant)", "عملات (محاسب)"),
+    ("obj_circuit",   "💻", "سەرکەوتی پڕۆگرامەر", "Circuit (coder)", "دارة (مبرمج)"),
+    ("obj_molecule",  "🧪", "مۆلیکولی زانا", "Molecules (scientist)", "جزيئات (عالم)"),
+    ("obj_denim",     "🧵", "دووریشی خەیات", "Denim (tailor)", "جينز (خيّاط)"),
+    ("obj_paint",     "🎨", "ڕەنگی نیگارکێش", "Paint (artist)", "طلاء (فنان)"),
+    ("obj_film",      "📷", "فیلمی وێنەگر", "Film (photographer)", "فيلم (مصور)"),
+    ("obj_wheat",     "🌾", "گەنمی جوتیار", "Wheat (farmer)", "قمح (مزارع)"),
+    ("obj_hose",      "🚒", "بۆری ئاگرکوژێنەوە", "Fire hose (firefighter)", "خرطوم (إطفائي)"),
+    ("obj_balls",     "⚽", "تۆپی وەرزشوان", "Balls (athlete)", "كرات (رياضي)"),
+    ("obj_ruler",     "📏", "پێوەری ڕووپێو", "Ruler (surveyor)", "مسطرة (مساح)"),
 ]
 OBJ_KEYS = [o[0] for o in OBJ_FONTS]
 OBJ_NAME = {o[0]: o for o in OBJ_FONTS}
 for _o in OBJ_FONTS:
     EMO_FONT_INFO[_o[0]] = (f"{_o[1]} {_o[3]}", 400)
 OBJ_SENTINEL = b"OBJ"
-_HUE_ANS = ("huecycle", "huepulse", "huewipe", "colorflash", "duotone", "neonhue", "strobe")
-_PART_ANS = ("assemble", "explode", "rattle", "partwave", "partbreath", "partspin", "partdrop", "construct")
+_HUE_ANS = ("huecycle", "huepulse", "huewipe", "colorflash", "duotone", "neonhue", "strobe", "rainbeat", "disco", "glitch", "partrainbow")
+_PART_ANS = ("assemble", "explode", "rattle", "partwave", "partbreath", "partspin", "partdrop", "construct",
+             "domino", "magnet", "orbitp", "popseq", "flyin", "twist", "gravity", "blinkseq", "zipper", "jumpseq", "spreadx", "growp", "vortex", "partrainbow")
 
 
 def _obj_scene(design: dict) -> dict:
@@ -8613,6 +9166,62 @@ def _emo_partxf(kind: str, t: float, i: int, n: int, vx: float, vy: float, seed:
         s_ = max(0.03, _emo_ease_back(u))
         al = 1.0 if t <= 0.88 else max(0.0, 1 - (t - 0.88) / 0.12)
         return (0, 0, s_, s_, (1 - min(1.0, u)) * 28, al)
+    q = i / max(1, n)
+    a_ = math.sin(math.pi * t) ** 2
+    if kind == "domino":
+        u = (t - q * 0.5) / 0.26
+        return (0, 0, 1, 1, (30 * math.sin(math.pi * u)) if 0 < u < 1 else 0, 1.0)
+    if kind == "magnet":
+        return (-vx * 30 * a_, -vy * 30 * a_, 1 - 0.16 * a_, 1 - 0.16 * a_, 0, 1.0)
+    if kind == "orbitp":
+        ph = i * 1.7
+        return (5.5 * math.cos(th + ph), 5.5 * math.sin(th + ph), 1, 1, 0, 1.0)
+    if kind == "popseq":
+        u = (t - q * 0.6) / 0.22
+        k_ = 1 + 0.55 * math.sin(math.pi * u) if 0 < u < 1 else 1.0
+        return (0, 0, k_, k_, 0, 1.0)
+    if kind == "flyin":
+        if t < 0.84:
+            u = (t - q * 0.3) / 0.34
+            if u <= 0:
+                return (0, 0, 1, 1, 0, 0.0)
+            k_ = 1 - _emo_ease_back(u)
+            return (-75 * k_, (r.uniform(-30, 30)) * k_, 1, 1, -200 * k_, min(1.0, u * 5))
+        z = (t - 0.84) / 0.16
+        return (75 * z * z, 0, 1, 1, 200 * z * z, max(0.0, 1 - z))
+    if kind == "twist":
+        return (2 * math.sin(th + i), 0, 1, 1, 24 * math.sin(th + i * 1.3), 1.0)
+    if kind == "gravity":
+        if t < 0.3:
+            return (0, 0, 1, 1, 0, 1.0)
+        if t < 0.62:
+            z = (t - 0.3) / 0.32
+            return (r.uniform(-8, 8) * z, 140 * z * z, 1, 1, r.uniform(-160, 160) * z, 1.0 if z < 0.7 else (1 - z) / 0.3)
+        if t < 0.7:
+            return (0, 0, 1, 1, 0, 0.0)
+        z = (t - 0.7) / 0.3
+        e = _emo_ease_out(min(1.0, z))
+        return (0, -80 * (1 - e), 1, 1, 0, min(1.0, z * 4))
+    if kind == "blinkseq":
+        u = (t - q * 0.6) / 0.22
+        return (0, 0, 1, 1, 0, 0.12 if 0 < u < 1 else 1.0)
+    if kind == "zipper":
+        sg = 1 if i % 2 else -1
+        return (0, sg * 34 * a_, 1, 1, 0, 1.0)
+    if kind == "jumpseq":
+        u = (t - q * 0.6) / 0.22
+        return (0, -16 * math.sin(math.pi * u) if 0 < u < 1 else 0, 1, 1, 0, 1.0)
+    if kind == "spreadx":
+        return (vx * 48 * a_, vy * 8 * a_, 1, 1, 0, 1.0)
+    if kind == "growp":
+        k_ = 1 + 0.26 * math.sin(th - i * 0.9)
+        return (0, 0, k_, k_, 0, 1.0)
+    if kind == "vortex":
+        ang = 2.2 * a_
+        ca, sa = math.cos(ang), math.sin(ang)
+        return ((vx * ca - vy * sa - vx) * 40 * a_, (vx * sa + vy * ca - vy) * 40 * a_, 1, 1, 360 * a_, 1.0)
+    if kind == "partrainbow":
+        return (0, 4 * math.sin(th - 2 * math.pi * q), 1, 1, 0, 1.0)
     return (0, 0, 1, 1, 0, 1.0)
 
 
@@ -8630,6 +9239,8 @@ def _obj_layer(sc: dict, P: dict, fm):
             moved = abs(dx) + abs(dy) > 0.01 or abs(sx - 1) > 0.001 or abs(sy - 1) > 0.001 or abs(rot) > 0.01
             if moved:
                 spr = _emo_xform(spr, dx, dy, sx, sy, rot, cx, cy)
+            if pp[0] == "partrainbow":
+                spr = om._hsv(spr, int(((i / max(1, n)) + pp[1]) * 255) % 256)
             if al < 0.999:
                 spr = _emo_mulalpha(spr if moved else spr.copy(), al)
             lay.alpha_composite(spr, (ox, 0))
@@ -9043,8 +9654,75 @@ def _emo_params(sc: dict, t: float, fi: int) -> dict:
     elif an == "lightflash":
         v_ = (t * 2) % 1.0
         P["bright"] = 1.0 + 1.5 * math.exp(-v_ / 0.09)
+    elif an == "zoombeat":
+        k_ = 1 + 0.22 * (0.5 - 0.5 * math.cos(2 * th))
+        P.update(tsx=k_, tsy=k_)
+    elif an == "dropin":
+        if t < 0.34:
+            P.update(tdy=-70 * (1 - _emo_bounce_out(t / 0.34)), talpha=min(1.0, t * 12))
+        elif t >= 0.88:
+            P["talpha"] = max(0.0, 1 - (t - 0.88) / 0.12)
+    elif an == "slidein":
+        if t < 0.36:
+            P.update(tdx=-sc["W"] * (1 - _emo_ease_back(t / 0.36)) , talpha=min(1.0, t * 10))
+        elif t >= 0.84:
+            z_ = (t - 0.84) / 0.16
+            P.update(tdx=sc["W"] * z_ * z_, talpha=max(0.0, 1 - z_))
+    elif an == "coinspin":
+        e_ = min(1.0, t / 0.55)
+        P["g3d"] = (0.0, 720 * e_ * e_ * (3 - 2 * e_))
+    elif an == "tilt3d":
+        P["g3d"] = (16 * s, 24 * c)
+    elif an == "hop":
+        u_ = (t * 2) % 1.0
+        P.update(tdy=-math.sin(math.pi * u_) * 13, tpy=sc["vspan"][1])
+    elif an == "sway":
+        P.update(trot=9 * s, tpy=sc["vspan"][1])
+    elif an == "pop":
+        if t < 0.3:
+            k_ = max(0.03, _emo_ease_back(t / 0.3))
+            P.update(tsx=k_, tsy=k_)
+        elif t >= 0.86:
+            k_ = max(0.03, 1 - ((t - 0.86) / 0.14) ** 2)
+            P.update(tsx=k_, tsy=k_)
+    elif an == "glitch":
+        r_ = random.Random(fi * 13 + 5)
+        if fi % 6 < 2:
+            P.update(tdx=r_.uniform(-7, 7), tdy=r_.uniform(-2, 2), hue=r_.choice((0.33, 0.66, 0.5)), bright=1.25)
+    elif an == "quake":
+        r_ = random.Random(fi * 7 + 1)
+        P.update(gdx=r_.uniform(-5, 5), gdy=r_.uniform(-4, 4), grot=r_.uniform(-4, 4))
+    elif an == "swirl":
+        P.update(trot=360 * t, tsx=0.85 + 0.15 * math.cos(th), tsy=0.85 + 0.15 * math.cos(th))
+    elif an == "figure8":
+        P.update(gdx=6 * s, gdy=4 * math.sin(2 * th))
+    elif an == "breathe":
+        k_ = 1 + 0.07 * s
+        P.update(tsx=k_, tsy=k_, tpy=sc["vspan"][1])
+    elif an == "circle":
+        P.update(gdx=7 * c, gdy=7 * s)
+    elif an == "stomp":
+        u_ = t
+        if u_ < 0.45:
+            P.update(tdy=-math.sin(math.pi * u_ / 0.45) * 16, tsy=1 + 0.06 * math.sin(math.pi * u_ / 0.45), tpy=sc["vspan"][1])
+        elif u_ < 0.6:
+            q_ = (u_ - 0.45) / 0.15
+            P.update(tsy=1 - 0.22 * math.sin(math.pi * q_), tsx=1 + 0.18 * math.sin(math.pi * q_), tpy=sc["vspan"][1])
+    elif an == "rainbeat":
+        k_ = 1 + 0.08 * max(0.0, math.sin(4 * th))
+        P.update(hue=t, tsx=k_, tsy=k_)
+    elif an == "blink":
+        P["talpha"] = 1.0 if (fi % 9) < 6 else 0.22
+    elif an == "elastic":
+        v_ = (t * 2) % 1.0
+        k_ = 1 + 0.3 * math.exp(-5 * v_) * math.cos(2 * math.pi * 2.5 * v_)
+        P.update(tsx=k_, tsy=k_)
+    elif an == "disco":
+        P.update(hue=((fi // 4) % 8) * 0.125, trot=7 * math.sin(2 * th), bright=1.0 + 0.25 * (1 if fi % 4 == 0 else 0))
     elif an in _PART_ANS:
-        if sc.get("obj"):
+        if an == "partrainbow" and not sc.get("obj"):
+            P["hue"] = t
+        elif sc.get("obj"):
             P["pp"] = (an, t)
         else:
             m_ = _emo_partxf(an, t, 0, 1, 0.0, 0.0, sum(map(ord, sc["text"])))
@@ -10187,6 +10865,32 @@ AL_SAMPLE = "Ab12!?"
 
 # ── ready-made letter designs: key, emoji, ku, en, ar, {tc, bc, sh, st, an}
 AL_TEMPLATES = [
+    # ── v33 · professions & more bones
+    ('kidpencil', '✏️', 'قوتابی', 'Student', 'طالب', dict(f='obj_pencil', tc='white', bc='navy', sh='rounded', st='shadow', an='dance')),
+    ('doctor', '💊', 'پزیشک', 'Doctor', 'طبيب', dict(f='obj_pills', tc='white', bc='mint', sh='pill', st='shadow', an='partwave')),
+    ('builder', '🧱', 'بیناساز', 'Builder', 'بنّاء', dict(f='obj_brick', tc='white', bc='navy', sh='rect', st='shadow', an='construct')),
+    ('engineer', '⚙️', 'ئەندازیار', 'Engineer', 'مهندس', dict(f='obj_gears', tc='white', bc='midnight', sh='rounded', st='shadow', an='partspin')),
+    ('plumber', '🔧', 'بۆریچی', 'Plumber', 'سبّاك', dict(f='obj_pipe', tc='white', bc='navy', sh='rounded', st='shadow', an='assemble')),
+    ('teacher', '🧑\u200d🏫', 'مامۆستا', 'Teacher', 'معلم', dict(f="obj_chalk", tc="white", bc="forest", sh="rect", st="shadow", an="construct")),
+    ('chef', '🍝', 'شێف', 'Chef', 'طاهٍ', dict(f='obj_pasta', tc='white', bc='maroon', sh='pill', st='shadow', an='popseq')),
+    ('baker', '🥖', 'نانەوا', 'Baker', 'خبّاز', dict(f='obj_bread', tc='white', bc='brown', sh='rounded', st='shadow', an='hop')),
+    ('accountant', '🪙', 'ژمێریار', 'Accountant', 'محاسب', dict(f='obj_coins', tc='white', bc='navy', sh='pill', st='glow', an='jumpseq')),
+    ('coder', '💻', 'پڕۆگرامەر', 'Programmer', 'مبرمج', dict(f='obj_circuit', tc='white', bc='black', sh='rect', st='glow', an='glitch')),
+    ('scientist', '🧪', 'زانا', 'Scientist', 'عالم', dict(f='obj_molecule', tc='white', bc='navy', sh='rounded', st='shadow', an='orbitp')),
+    ('tailor', '🧵', 'خەیات', 'Tailor', 'خيّاط', dict(f='obj_denim', tc='white', bc='cream', sh='rounded', st='shadow', an='sway')),
+    ('artist', '🎨', 'نیگارکێش', 'Artist', 'فنان', dict(f='obj_paint', tc='white', bc='white', sh='rounded', st='shadow', an='partrainbow')),
+    ('photog', '📷', 'وێنەگر', 'Photographer', 'مصور', dict(f='obj_film', tc='white', bc='black', sh='rect', st='shadow', an='lightflash')),
+    ('farmer', '🌾', 'جوتیار', 'Farmer', 'مزارع', dict(f='obj_wheat', tc='white', bc='sky', sh='rounded', st='shadow', an='sway')),
+    ('fireman', '🚒', 'ئاگرکوژێنەرەوە', 'Firefighter', 'إطفائي', dict(f='obj_hose', tc='white', bc='navy', sh='octagon', st='shadow', an='quake')),
+    ('athlete', '⚽', 'وەرزشوان', 'Athlete', 'رياضي', dict(f='obj_balls', tc='white', bc='green', sh='rounded', st='shadow', an='bounce')),
+    ('surveyor', '📏', 'ڕووپێو', 'Surveyor', 'مساح', dict(f='obj_ruler', tc='white', bc='navy', sh='rounded', st='shadow', an='zipper')),
+    ('bonereal', '🦴', 'ئێسکی ڕاستەقینە', 'Real bones', 'عظام حقيقية', dict(f='obj_bone', tc='white', bc='black', sh='none', st='shadow', an='domino')),
+    ('bonegrav', '☠️', 'ئێسکی کەوتوو', 'Falling bones', 'عظام ساقطة', dict(f='obj_bone', tc='white', bc='midnight', sh='pill', st='shadow', an='gravity')),
+    ('bonevort', '🌀', 'ئێسکی گێژاو', 'Bone vortex', 'دوامة العظام', dict(f='obj_bone', tc='white', bc='black', sh='none', st='shadow', an='vortex')),
+    ('bonedisco', '🕺', 'ئێسکی دیسکۆ', 'Disco bones', 'عظام ديسكو', dict(f='obj_bone', tc='white', bc='midnight', sh='pill', st='shadow', an='disco')),
+    ('bonecoin', '🪙', 'ئێسکی سووڕاو', 'Spinning bones', 'عظام تدور', dict(f='obj_bone', tc='white', bc='black', sh='none', st='shadow', an='coinspin')),
+    ('bonemag', '🧲', 'ئێسکی ئاسنڕفێن', 'Magnet bones', 'عظام مغناطيسية', dict(f='obj_bone', tc='white', bc='navy', sh='rounded', st='shadow', an='magnet')),
+    ('bonefly', '🛬', 'ئێسکی فڕین', 'Flying bones', 'عظام طائرة', dict(f='obj_bone', tc='white', bc='black', sh='none', st='shadow', an='flyin')),
     # ── v32 · object letters (each one is a different material; the animation moves the pieces)
     ("bonyfont", "🦴", "ئێسکی", "Bony font", "خط العظام", dict(f="obj_bone", tc="white", bc="black", sh="none", st="shadow", an="assemble")),
     ("bonerattle", "💀", "ئێسکی لەرزۆک", "Rattling bones", "عظام مرتجفة", dict(f="obj_bone", tc="white", bc="midnight", sh="pill", st="shadow", an="rattle")),
