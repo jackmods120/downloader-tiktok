@@ -6792,7 +6792,7 @@ EMO_MAX_TILES_STATIC = 40
 EMO_CREDIT = "j4ck_721s"   # username shown in the pack title: "Created in @…"
 EMO_MAX_CHARS = 40
 EMO_DAILY_FREE = 12              # packs per day for normal users (VIP / admins: unlimited)
-EMO_TILE_MAX = 250_000           # Telegram: ≤ 256 KB per animated emoji
+EMO_TILE_MAX = 60_000            # custom emoji webm must stay small (Telegram answered "File is too big" at ~85-200 KB)
 EMO_FONT_URLS = ("https://raw.githubusercontent.com/google/fonts/main/{repo}/{dir}/{file}",
                  "https://cdn.jsdelivr.net/gh/google/fonts@main/{repo}/{dir}/{file}")
 
@@ -10399,7 +10399,7 @@ async def emo_encode(frames: list, sc: dict) -> tuple:
     async def one(i: int):
         data = b"".join(t[i].tobytes() for t in tiles)
         async with sem:
-            for crf, dl, cpu in ((8, "good", 3), (16, "good", 3), (28, "good", 4), (40, "realtime", 5), (52, "realtime", 5)):
+            for crf, dl, cpu in ((14, "good", 3), (22, "good", 3), (30, "good", 4), (38, "good", 4), (46, "realtime", 5), (54, "realtime", 5), (62, "realtime", 5)):
                 out = await _emo_ff(
                     ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", "100x100", "-framerate", str(EMO_FPS), "-i", "pipe:0",
                      "-an", "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", str(crf),
