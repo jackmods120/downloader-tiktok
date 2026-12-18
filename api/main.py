@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v33.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v33.1 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -8361,11 +8361,11 @@ def _swell(pc, w0, w1, frac=0.28):
 def st_bone(pc, k, ctx):
     """a real-looking bone: tapered shaft, two uneven lobes at each end, pores, hairline cracks, ivory colour."""
     rr = random.Random(ctx["seed"] * 31 + k)
-    OL, IV, SH, HL = (84, 62, 42, 255), (238, 226, 198, 255), (168, 146, 108, 255), (255, 252, 238, 255)
+    OL, IV, SH, HL = (122, 98, 80, 255), (240, 230, 206, 255), (178, 156, 124, 255), (255, 254, 246, 255)
     m = _new()
-    ImageDraw.Draw(m).polygon(_swell(pc, 5.0, 6.8), fill=(255, 255, 255, 255))
+    ImageDraw.Draw(m).polygon(_swell(pc, 7.4, 9.4), fill=(255, 255, 255, 255))
     sm = m.getchannel("A")
-    shaft = _shade(sm, IV, SH, HL, OL, rr, ow=1.5)
+    shaft = _shade(sm, IV, SH, HL, OL, rr, ow=1.9, rim=1.1)
     d = ImageDraw.Draw(shaft)
     dp = _dense(pc, 2.0)
     for _ in range(2):                                   # hairline cracks / grain along the shaft
@@ -8375,18 +8375,18 @@ def st_bone(pc, k, ctx):
             o = rr.uniform(-1.4, 1.4) * S
             pts = [(q[0] + o * (1 if j % 2 else -0.5), q[1] + o * 0.4) for j, q in enumerate(seg)]
             d.line(pts, fill=(150, 126, 90, 120), width=max(1, int(0.45 * S)))
-    _speckle(shaft, sm, rr, 34, (150, 126, 92), alpha=95)
+    _speckle(shaft, sm, rr, 16, (150, 126, 92), alpha=95)
     knob = _new()
     for (p, t) in _ends(pc):
         nx, ny = -t[1], t[0]
-        for sg, rad in ((-1, 4.7), (1, 4.2)):
+        for sg, rad in ((-1, 5.6), (1, 5.0)):
             c = (p[0] + nx * sg * rad * 0.92 - t[0] * 0.5 * S, p[1] + ny * sg * rad * 0.92 - t[1] * 0.5 * S)
             r = rad * S
             lm = _new()
             ImageDraw.Draw(lm).ellipse((c[0] - r, c[1] - r * 0.95, c[0] + r, c[1] + r), fill=(255, 255, 255, 255))
             lm = lm.getchannel("A")
-            lb = _shade(lm, IV, SH, HL, OL, rr, ow=1.4, rim=1.2)
-            _speckle(lb, lm, rr, 14, (150, 126, 92), alpha=90)
+            lb = _shade(lm, IV, SH, HL, OL, rr, ow=1.9, rim=1.25)
+            _speckle(lb, lm, rr, 6, (150, 126, 92), alpha=90)
             knob.alpha_composite(lb)
     return shaft, knob
 
@@ -10376,6 +10376,13 @@ async def emo_preview(frames: list, sc: dict, pb: int) -> tuple:
     return b.getvalue(), "photo", w, h
 
 
+def _emo_crisp(im):
+    try:
+        return im.filter(_PF.UnsharpMask(radius=0.7, percent=55, threshold=1))
+    except Exception:
+        return im
+
+
 async def emo_encode(frames: list, sc: dict) -> tuple:
     """(list of tile bytes, 'video'|'static') — each 100×100 emoji of the strip."""
     N = sc["N"]
@@ -10386,17 +10393,17 @@ async def emo_encode(frames: list, sc: dict) -> tuple:
             t.save(b, "PNG", optimize=True)
             out.append(b.getvalue())
         return out, "static"
-    tiles = [emo_tiles(f) for f in frames]
+    tiles = [emo_tiles(_emo_crisp(f)) for f in frames]       # v33: gentle sharpening → crisper edges after VP9
     sem = asyncio.Semaphore(3)
 
     async def one(i: int):
         data = b"".join(t[i].tobytes() for t in tiles)
         async with sem:
-            for crf in (32, 40, 50):
+            for crf, dl, cpu in ((8, "good", 3), (16, "good", 3), (28, "good", 4), (40, "realtime", 5), (52, "realtime", 5)):
                 out = await _emo_ff(
                     ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", "100x100", "-framerate", str(EMO_FPS), "-i", "pipe:0",
                      "-an", "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", str(crf),
-                     "-deadline", "realtime", "-cpu-used", "5", "-row-mt", "1", "-auto-alt-ref", "0"], data, "webm", 40)
+                     "-deadline", dl, "-cpu-used", str(cpu), "-row-mt", "1", "-auto-alt-ref", "0"], data, "webm", 40)
                 if out and len(out) <= EMO_TILE_MAX:
                     return out
         return None
