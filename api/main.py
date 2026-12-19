@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v33.1 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v34.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,8 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v34: NEW YouTube downloads — quality buttons with sizes, ≤49 MB straight, bigger videos are cut into
+  playable ≤46 MB parts that are sent automatically (hand-over between invocations). Needs yt-dlp and/or COBALT_API.
 What changed in v33: realistic bones, 18 profession object fonts, 33 more animations, 25 more templates.
 What changed in v32
   • NEW object letters: every letter, digit and symbol can be built from real-looking pieces —
@@ -258,6 +260,9 @@ CFG: dict = {
     "groups_on":    True,       # answer TikTok links posted in groups
     "pe_on":        False,      # premium (custom) emoji in texts and on buttons — needs Telegram Premium on the bot owner's account
     "btn_style":    False,      # coloured inline buttons (Bot API 9.4)
+    "yt_on":        True,       # YouTube downloads (v34)
+    "yt_api":       "auto",     # auto | ytdlp | cobalt
+    "yt_max_mb":    4000,       # biggest YouTube video (estimated MB) we will cut into parts
     "stars_on":     False,      # sell VIP for Telegram Stars (turn on in the panel after checking prices)
     "stars_plans":  [[7, 50], [30, 150], [90, 400]],   # [days, Stars]
 }
@@ -289,6 +294,7 @@ L["ku"] = {
         "<b>٢</b> · لینکەکە لێرە پەیست بکە و بینێرە.\n"
         "<b>٣</b> · چەند چرکەیەک چاوەڕێ بکە — ئامادەیە ⚡\n\n"
         "<blockquote>🎬 ڤیدیۆ — بێ لۆگۆ و بە کوالێتی بەرز\n"
+        "▶️ YouTube — لینکی یوتیوب بنێرە، کوالێتی هەڵبژێرە (ڤیدیۆی گەورە بە پارچە دەنێردرێت)\n"
         "🖼 وێنە — هەموو وێنەکانی پۆستەکە وەک ئەلبوم\n"
         "🎵 گۆرانی — دوگمەی <b>MP3</b> لە ژێر ڤیدیۆکە\n"
         "👤 پرۆفایل — یوزەرنەیمێک بنێرە بۆ کارتی پرۆفایل + وێنەی HD + ستۆری + ڤیدیۆکان\n"
@@ -669,6 +675,7 @@ L["en"] = {
         "<b>2</b> · Paste the link here and send it.\n"
         "<b>3</b> · Wait a few seconds — done ⚡\n\n"
         "<blockquote>🎬 Video — no watermark, high quality\n"
+        "▶️ YouTube — send a YouTube link, pick a quality (big videos arrive in parts)\n"
         "🖼 Photos — the whole post as an album\n"
         "🎵 Music — tap the <b>MP3</b> button under the video\n"
         "👤 Profile — send a username for a profile card + HD picture + stories + latest videos\n"
@@ -3867,6 +3874,9 @@ async def route(cb: CB, data: str):
     if data.startswith(("dl_gif_", "dl_stk_", "dl_cmt_")):
         return await send_extra(cb, data)
 
+    if data.startswith("yt_"):
+        return await yt_callback(cb, data)
+
     # ── staff areas ──────────────────────────────────────────────────────────
     if is_admin(uid) and data != "noop":
         await set_wait_clear(uid)          # any navigation cancels a pending "type the ID" prompt
@@ -6749,6 +6759,11 @@ async def on_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if private and not url and _photo_file(msg):         # a photo / image file → sticker
         return await process_photo_sticker(update, ctx, lang)
 
+    if private and not url:                              # v34: a YouTube link
+        yt = extract_yt(text)
+        if yt:
+            return await process_youtube(update, ctx, yt, lang)
+
     if url:
         return await process_link(update, ctx, url, lang, started)
 
@@ -8361,7 +8376,7 @@ def _swell(pc, w0, w1, frac=0.28):
 def st_bone(pc, k, ctx):
     """a real-looking bone: tapered shaft, two uneven lobes at each end, pores, hairline cracks, ivory colour."""
     rr = random.Random(ctx["seed"] * 31 + k)
-    OL, IV, SH, HL = (122, 98, 80, 255), (240, 230, 206, 255), (178, 156, 124, 255), (255, 254, 246, 255)
+    OL, IV, SH, HL = (112, 100, 96, 255), (248, 245, 238, 255), (186, 176, 164, 255), (255, 255, 252, 255)
     m = _new()
     ImageDraw.Draw(m).polygon(_swell(pc, 7.4, 9.4), fill=(255, 255, 255, 255))
     sm = m.getchannel("A")
@@ -11422,6 +11437,631 @@ async def _lt_run(bot, uid: int, state: dict) -> None:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# 9h · YOUTUBE   (v34)
+#   link → quality buttons (with sizes) → ≤ 49 MB straight upload
+#                                      → bigger: playable parts (≤ 46 MB each, cut with ffmpeg) sent one after another,
+#                                        the rest handed to a fresh invocation by itself (like the letters pack)
+#   extractors (owner side):  yt-dlp (add `yt-dlp` to requirements.txt, optional env YT_COOKIES / YT_PROXY)
+#                             and/or a cobalt-compatible API (env COBALT_API [+ COBALT_KEY])
+# ══════════════════════════════════════════════════════════════════════════════
+YT_QUAL = (1080, 720, 480, 360, 240, 144)
+YT_PART_BYTES = 46_000_000
+YT_UA = ("Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) "
+         "Chrome/124.0.0.0 Mobile Safari/537.36")
+_YT_RE = re.compile(
+    r"(?<![\w])(?:https?://)?(?:(?:www|m|music)\.)?"
+    r"(?:youtube\.com/(?:watch\?(?:[^\s]*?&)?v=|shorts/|live/|embed/|v/)|youtu\.be/)([A-Za-z0-9_-]{11})", re.I)
+_YT_X: dict = {}                                                          # vid → (time, extracted info)
+
+YT_L = {
+    "ku": {
+        "yt_off": "⚠️ دابەزاندنی YouTube ئێستا ناچالاکە.",
+        "yt_noapi": "⚠️ دابەزاندنی YouTube ئامادە نەکراوە. خاوەنی بۆت دەبێت <code>yt-dlp</code> بخاتە requirements.txt یان <code>COBALT_API</code> دابنێت.",
+        "yt_bad": "❌ <b>نەتوانرا ڤیدیۆکە بخوێنرێتەوە</b>\nلینکەکە بپشکنە (ڤیدیۆی تایبەت یان تەمەن-سنووردار ناکرێت) و دووبارە هەوڵبدەرەوە.",
+        "yt_card": "▶️ <b>{title}</b>\n👤 {by}{dur}\n\n👇 کوالیتییەک هەڵبژێرە:{note}",
+        "yt_note": "\n\n<i>📦 = گەورەتر لە ٥٠MB، بە چەند پارچەیەکی کارپێکراو دەنێردرێت (هەر پارچەیەک ≤ ٤٦MB).</i>",
+        "yt_working": "⏳ <b>ئامادەکردنی ڤیدیۆ...</b>\nتکایە چاوەڕێ بکە.",
+        "yt_part": "📦 <b>پارچە {k}</b> لە نزیکەی {n}\n{bar}\n<i>خۆکارانە درێژە دەدات، هیچ دوگمەیەک مەکێشە.</i>",
+        "yt_done": "✅ <b>تەواو بوو!</b>\n{k} پارچە نێردرا.",
+        "yt_fail": "❌ <b>دابەزاندن سەرکەوتوو نەبوو</b>\nکوالیتییەکی نزمتر هەڵبژێرە یان دواتر هەوڵبدەرەوە.",
+        "yt_part_cap": "{title}\n📦 پارچە {k}/{n}",
+        "yt_toolong": "⚠️ ئەم ڤیدیۆیە لە سنووری ڕێگەپێدراو ({mb} MB) درێژترە.",
+        "b_yt_audio": "🎵 دەنگ", "yt_cont": "➡️ بەردەوامبوون",
+    },
+    "en": {
+        "yt_off": "⚠️ YouTube downloads are turned off right now.",
+        "yt_noapi": "⚠️ YouTube is not set up. The bot owner must add <code>yt-dlp</code> to requirements.txt or set <code>COBALT_API</code>.",
+        "yt_bad": "❌ <b>Could not read this video</b>\nCheck the link (private or age-restricted videos are not possible) and try again.",
+        "yt_card": "▶️ <b>{title}</b>\n👤 {by}{dur}\n\n👇 Choose a quality:{note}",
+        "yt_note": "\n\n<i>📦 = bigger than 50 MB, sent as several playable parts (each ≤ 46 MB).</i>",
+        "yt_working": "⏳ <b>Preparing the video...</b>\nPlease wait.",
+        "yt_part": "📦 <b>Part {k}</b> of about {n}\n{bar}\n<i>It continues by itself, don't press anything.</i>",
+        "yt_done": "✅ <b>Done!</b>\n{k} parts sent.",
+        "yt_fail": "❌ <b>Download failed</b>\nChoose a lower quality or try again later.",
+        "yt_part_cap": "{title}\n📦 Part {k}/{n}",
+        "yt_toolong": "⚠️ This video is longer than the allowed limit ({mb} MB).",
+        "b_yt_audio": "🎵 Audio", "yt_cont": "➡️ Continue",
+    },
+    "ar": {
+        "yt_off": "⚠️ تحميل يوتيوب متوقف حاليًا.",
+        "yt_noapi": "⚠️ تحميل يوتيوب غير مُعدّ. على مالك البوت إضافة <code>yt-dlp</code> إلى requirements.txt أو ضبط <code>COBALT_API</code>.",
+        "yt_bad": "❌ <b>تعذّرت قراءة هذا الفيديو</b>\nتحقق من الرابط (الفيديوهات الخاصة أو المقيّدة بالعمر غير مدعومة) وحاول مجددًا.",
+        "yt_card": "▶️ <b>{title}</b>\n👤 {by}{dur}\n\n👇 اختر الجودة:{note}",
+        "yt_note": "\n\n<i>📦 = أكبر من 50 ميغابايت، يُرسل على عدة أجزاء قابلة للتشغيل (كل جزء ≤ 46 ميغابايت).</i>",
+        "yt_working": "⏳ <b>جارٍ تجهيز الفيديو...</b>\nيرجى الانتظار.",
+        "yt_part": "📦 <b>الجزء {k}</b> من حوالي {n}\n{bar}\n<i>يتابع تلقائيًا، لا تضغط أي زر.</i>",
+        "yt_done": "✅ <b>تم!</b>\nأُرسل {k} جزء.",
+        "yt_fail": "❌ <b>فشل التحميل</b>\nاختر جودة أقل أو حاول لاحقًا.",
+        "yt_part_cap": "{title}\n📦 الجزء {k}/{n}",
+        "yt_toolong": "⚠️ هذا الفيديو أطول من الحد المسموح ({mb} MB).",
+        "b_yt_audio": "🎵 صوت", "yt_cont": "➡️ متابعة",
+    },
+}
+for _lg, _d in YT_L.items():
+    L.setdefault(_lg, {}).update(_d)
+
+
+def extract_yt(text: str) -> str | None:
+    m = _YT_RE.search(text or "")
+    return m.group(1) if m else None
+
+
+def yt_url(vid: str) -> str:
+    return f"https://www.youtube.com/watch?v={vid}"
+
+
+def _fmt_mb(n: int) -> str:
+    return f"{n / 1_000_000:.0f}MB" if n >= 10_000_000 else f"{n / 1_000_000:.1f}MB"
+
+
+def _fmt_dur(s: int) -> str:
+    s = int(s or 0)
+    if s <= 0:
+        return ""
+    h, r = divmod(s, 3600)
+    m, sec = divmod(r, 60)
+    return f"  ·  ⏱ {h}:{m:02d}:{sec:02d}" if h else f"  ·  ⏱ {m}:{sec:02d}"
+
+
+# ── extractors ────────────────────────────────────────────────────────────────
+def _ytdlp_sync(url: str):
+    try:
+        import yt_dlp                                                      # type: ignore
+    except Exception:                                                      # noqa: BLE001
+        return None
+    opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True,
+            "socket_timeout": 15, "cachedir": False, "retries": 1}
+    if os.environ.get("YT_PROXY"):
+        opts["proxy"] = os.environ["YT_PROXY"]
+    if os.environ.get("YT_CLIENTS"):
+        opts["extractor_args"] = {"youtube": {"player_client": [c.strip() for c in os.environ["YT_CLIENTS"].split(",") if c.strip()]}}
+    ck = os.environ.get("YT_COOKIES", "")
+    if ck.strip():
+        try:
+            p = os.path.join(tempfile.gettempdir(), "yt_cookies.txt")
+            with open(p, "w") as f:
+                f.write(ck if ck.endswith("\n") else ck + "\n")
+            opts["cookiefile"] = p
+        except OSError:
+            pass
+    with yt_dlp.YoutubeDL(opts) as y:
+        info = y.extract_info(url, download=False)
+    if not isinstance(info, dict):
+        return None
+    prog, vonly, aud = {}, {}, None
+    for f in info.get("formats") or []:
+        u, proto = f.get("url"), str(f.get("protocol") or "")
+        if not u or not proto.startswith("http") or "m3u8" in proto or "dash" in proto.lower() and "https" not in proto:
+            continue
+        h = int(f.get("height") or 0)
+        vc, ac, ext = str(f.get("vcodec") or "none"), str(f.get("acodec") or "none"), f.get("ext")
+        size = int(f.get("filesize") or f.get("filesize_approx") or 0)
+        tbr = float(f.get("tbr") or 0)
+        row = {"url": u, "size": size, "tbr": tbr, "h": h}
+        if vc != "none" and ac != "none" and ext == "mp4" and h:
+            if h not in prog or tbr > prog[h]["tbr"]:
+                prog[h] = row
+        elif vc.startswith("avc1") and ac == "none" and ext == "mp4" and h:
+            if h not in vonly or tbr > vonly[h]["tbr"]:
+                vonly[h] = row
+        elif vc == "none" and ac != "none" and ext in ("m4a", "mp4"):
+            if aud is None or float(f.get("abr") or tbr) > aud["tbr"]:
+                aud = {"url": u, "size": size, "tbr": float(f.get("abr") or tbr)}
+    fm = {}
+    for h in YT_QUAL:
+        if h in prog:
+            fm[h] = {"v": prog[h]["url"], "a": None, "size": prog[h]["size"]}
+        if h in vonly and aud and (h not in fm or prog.get(h, {}).get("tbr", 0) < vonly[h]["tbr"] * 0.7):
+            fm[h] = {"v": vonly[h]["url"], "a": aud["url"], "size": (vonly[h]["size"] + aud["size"]) if vonly[h]["size"] and aud["size"] else 0}
+    return {"title": info.get("title") or "", "by": info.get("uploader") or info.get("channel") or "",
+            "dur": int(info.get("duration") or 0), "fmts": fm, "audio": aud, "live": bool(info.get("is_live"))}
+
+
+async def _ytdlp_info(vid: str):
+    hit = _YT_X.get(vid)
+    if hit and time.time() - hit[0] < 90:
+        return hit[1]
+    try:
+        x = await asyncio.wait_for(asyncio.to_thread(_ytdlp_sync, yt_url(vid)), 28)
+    except Exception as e:                                                 # noqa: BLE001
+        log.info("yt-dlp failed: %s", str(e)[:200])
+        x = None
+    _YT_X[vid] = (time.time(), x)
+    return x
+
+
+def _cobalt_cfg() -> tuple:
+    base = (str(CFG.get("cobalt_api") or "") or os.environ.get("COBALT_API", "")).strip().rstrip("/")
+    key = os.environ.get("COBALT_KEY", "").strip() or str(CFG.get("cobalt_key") or "")
+    return base, key
+
+
+async def _cobalt_get(vid: str, h: int, audio: bool):
+    base, key = _cobalt_cfg()
+    if not base:
+        return None
+    body = {"url": yt_url(vid), "videoQuality": str(h), "youtubeVideoCodec": "h264", "filenameStyle": "basic"}
+    if audio:
+        body.update(downloadMode="audio", audioFormat="mp3", audioBitrate="128")
+    hdr = {"Accept": "application/json", "Content-Type": "application/json", "User-Agent": YT_UA}
+    if key:
+        hdr["Authorization"] = f"Api-Key {key}"
+    try:
+        r = await http().post(base + "/", json=body, headers=hdr, timeout=25)
+        j = r.json()
+    except Exception as e:                                                 # noqa: BLE001
+        log.info("cobalt failed: %s", e)
+        return None
+    st = j.get("status")
+    if st in ("tunnel", "redirect") and j.get("url"):
+        return {"v": j["url"], "a": None, "size": 0}
+    if st == "picker":
+        for it in j.get("picker") or []:
+            if it.get("url") and it.get("type", "video") == "video":
+                return {"v": it["url"], "a": None, "size": 0}
+    log.info("cobalt status %s %s", st, str(j.get("error"))[:120])
+    return None
+
+
+def yt_have_provider() -> bool:
+    return bool(importlib.util.find_spec("yt_dlp")) or bool(_cobalt_cfg()[0])
+
+
+async def yt_info(vid: str) -> dict | None:
+    """Title / channel / duration / available qualities (with sizes when the extractor knows them)."""
+    info = {"title": "", "by": "", "dur": 0, "fmts": {}, "thumb": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg", "audio": 0}
+    mode = str(CFG.get("yt_api", "auto"))
+    ok = False
+    if mode in ("auto", "ytdlp"):
+        x = await _ytdlp_info(vid)
+        if x and (x["fmts"] or x["audio"]):
+            info.update(title=x["title"], by=x["by"], dur=x["dur"], audio=(x["audio"] or {}).get("size", 0) or 1)
+            info["fmts"] = {h: f["size"] for h, f in x["fmts"].items()}
+            ok = True
+    if not ok and mode in ("auto", "cobalt") and _cobalt_cfg()[0]:
+        ok = True
+        info["fmts"] = {h: 0 for h in YT_QUAL[:5]}
+        info["audio"] = 1
+    if not info["title"]:
+        try:
+            r = await http().get("https://www.youtube.com/oembed", params={"url": yt_url(vid), "format": "json"}, timeout=10)
+            if r.status_code == 200:
+                j = r.json()
+                info["title"], info["by"] = j.get("title") or "", j.get("author_name") or ""
+            elif r.status_code in (401, 403, 404) and not ok:
+                return None
+        except Exception:                                                  # noqa: BLE001
+            pass
+    if not ok:
+        return None
+    info["title"] = info["title"] or "YouTube"
+    return info
+
+
+async def yt_resolve(vid: str, h: int, audio: bool = False) -> dict | None:
+    """Fresh direct link(s) — links are tied to the requesting IP, so they are always made right before use.
+    → {"v": url, "a": url|None, "size": int, "dur": int, "h": int}"""
+    mode = str(CFG.get("yt_api", "auto"))
+    if mode in ("auto", "ytdlp"):
+        x = await _ytdlp_info(vid)
+        if x:
+            if audio and x["audio"]:
+                return {"v": x["audio"]["url"], "a": None, "size": x["audio"]["size"], "dur": x["dur"], "h": 0}
+            if not audio and x["fmts"]:
+                hs = sorted(x["fmts"], reverse=True)
+                pick = next((q for q in hs if q <= h), hs[-1])
+                f = x["fmts"][pick]
+                return {"v": f["v"], "a": f["a"], "size": f["size"], "dur": x["dur"], "h": pick}
+    if mode in ("auto", "cobalt"):
+        r = await _cobalt_get(vid, h, audio)
+        if r:
+            r.update(dur=0, h=0 if audio else h)
+            return r
+    return None
+
+
+_YT_HDR = {"User-Agent": YT_UA, "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9"}
+
+
+async def _yt_size(url: str) -> int:
+    try:
+        r = await http().get(url, headers={**_YT_HDR, "Range": "bytes=0-0"}, timeout=httpx.Timeout(12, connect=8), follow_redirects=True)
+        cr = r.headers.get("content-range", "")
+        if "/" in cr and cr.rsplit("/", 1)[1].isdigit():
+            return int(cr.rsplit("/", 1)[1])
+        cl = r.headers.get("content-length", "")
+        if r.status_code == 200 and cl.isdigit():
+            return int(cl)
+    except Exception:                                                      # noqa: BLE001
+        pass
+    return 0
+
+
+async def _yt_dl(url: str, size: int, timeout: float):
+    """The file in memory — 4 parallel ranges (a single googlevideo stream is throttled)."""
+    CH = 6_000_000
+    rngs = [(s, min(size - 1, s + CH - 1)) for s in range(0, size, CH)]
+    out: list = [None] * len(rngs)
+    sem = asyncio.Semaphore(4)
+
+    async def one(i: int, a: int, b: int):
+        async with sem:
+            for _ in range(2):
+                try:
+                    r = await http().get(url, headers={**_YT_HDR, "Range": f"bytes={a}-{b}"},
+                                         timeout=httpx.Timeout(30, connect=10), follow_redirects=True)
+                    if r.status_code == 206 and len(r.content) == b - a + 1:
+                        out[i] = r.content
+                        return
+                    if r.status_code == 200 and len(r.content) == size:
+                        out[0] = r.content
+                        for j in range(1, len(out)):
+                            out[j] = b""
+                        return
+                except Exception:                                          # noqa: BLE001
+                    pass
+
+    try:
+        await asyncio.wait_for(asyncio.gather(*[one(i, a, b) for i, (a, b) in enumerate(rngs)]), timeout)
+    except asyncio.TimeoutError:
+        return None
+    return None if any(p is None for p in out) else b"".join(out)
+
+
+async def _yt_duration(url: str) -> int:
+    exe = ffmpeg_path()
+    if not exe:
+        return 0
+    try:
+        p = await asyncio.create_subprocess_exec(exe, "-user_agent", YT_UA, "-i", url, stdout=asyncio.subprocess.DEVNULL,
+                                                 stderr=asyncio.subprocess.PIPE)
+        _, err = await asyncio.wait_for(p.communicate(), 20)
+    except Exception:                                                      # noqa: BLE001
+        return 0
+    m = re.search(rb"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", err or b"")
+    return int(int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))) if m else 0
+
+
+async def _yt_cut(res: dict, start: float, dur: float, out: str, audio: bool, timeout: float) -> bool:
+    exe = ffmpeg_path()
+    if not exe:
+        return False
+    args = [exe, "-y", "-v", "error", "-user_agent", YT_UA]
+    ins = [res["v"]] + ([res["a"]] if res.get("a") else [])
+    for u in ins:
+        if start > 0:
+            args += ["-ss", f"{start:.2f}"]
+        args += ["-i", u]
+    args += ["-t", f"{dur:.2f}"]
+    if audio:
+        args += ["-vn", "-c:a", "copy"]
+    elif len(ins) == 2:
+        args += ["-map", "0:v:0", "-map", "1:a:0", "-c", "copy"]
+    else:
+        args += ["-map", "0:v:0", "-map", "0:a:0?", "-c", "copy"]
+    args += ["-movflags", "+faststart", "-avoid_negative_ts", "make_zero", "-fs", str(TG_MAX_BYTES), out]
+    try:
+        p = await asyncio.create_subprocess_exec(*args, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+        _, err = await asyncio.wait_for(p.communicate(), timeout)
+    except Exception:                                                      # noqa: BLE001
+        try:
+            p.kill()
+        except Exception:                                                  # noqa: BLE001
+            pass
+        return False
+    if p.returncode != 0 or not os.path.exists(out):
+        log.info("yt cut failed: %s", (err or b"")[-300:])
+        return False
+    return os.path.getsize(out) > 2048
+
+
+# ── senders ───────────────────────────────────────────────────────────────────
+def _yt_cap(title: str, by: str, extra: str = "") -> str:
+    return clip(f"<b>{esc(title)}</b>\n👤 {esc(by)}{extra}", 1000)
+
+
+async def _yt_send(bot, chat_id: int, data, name: str, cap: str, audio: bool, dur: int = 0, kb=None):
+    f = InputFile(data, filename=name)
+    if audio:
+        return await bot.send_audio(chat_id, f, caption=cap, parse_mode=ParseMode.HTML, duration=dur or None,
+                                    reply_markup=kb, **_UP)
+    try:
+        return await bot.send_video(chat_id, f, caption=cap, parse_mode=ParseMode.HTML, duration=dur or None,
+                                    supports_streaming=True, reply_markup=kb, **_UP)
+    except BadRequest as e:
+        log.info("yt send_video rejected: %s → document", e)
+        return await bot.send_document(chat_id, InputFile(data, filename=name), caption=cap, parse_mode=ParseMode.HTML,
+                                       reply_markup=kb, **_UP)
+
+
+def yt_kb(lang: str, vid: str, info: dict) -> Kb:
+    rows, row = [], []
+    for h in sorted(info["fmts"], reverse=True):
+        sz = info["fmts"][h]
+        lab = f"🎬 {h}p" + (f" · {_fmt_mb(sz)}" if sz else "") + (" 📦" if sz and sz > TG_MAX_BYTES else "")
+        row.append(Btn(lab, callback_data=f"yt_v_{vid}_{h}"))
+        if len(row) == 2:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+    if info.get("audio"):
+        a = info["audio"]
+        rows.append([Btn(tx(lang, "b_yt_audio") + (f" · {_fmt_mb(a)}" if a > 1 else ""), callback_data=f"yt_a_{vid}_0")])
+    rows.append([Btn(tx(lang, "b_orig"), url=yt_url(vid)), Btn(tx(lang, "b_delete"), callback_data="close")])
+    return Kb(rows)
+
+
+async def process_youtube(update: Update, ctx, vid: str, lang: str) -> None:
+    msg, uid, chat_id = update.effective_message, update.effective_user.id, update.effective_chat.id
+    if not await gate_message(update, ctx, uid, lang):
+        return
+    if not CFG.get("yt_on", True):
+        return await msg.reply_text(tx(lang, "yt_off"))
+    if not yt_have_provider():
+        return await msg.reply_text(tx(lang, "yt_noapi"))
+    status = await msg.reply_text(tx(lang, "st_search", bar=bar(1)))
+    try:
+        info = await yt_info(vid)
+        if not info:
+            return await safe_edit(status, tx(lang, "yt_bad"))
+        note = tx(lang, "yt_note") if any(s and s > TG_MAX_BYTES for s in info["fmts"].values()) else ""
+        cap = tx(lang, "yt_card", title=esc(clip(info["title"], 180)), by=esc(clip(info["by"], 60)),
+                 dur=_fmt_dur(info["dur"]), note=note)
+        kb = yt_kb(lang, vid, info)
+        try:
+            await ctx.bot.send_photo(chat_id, info["thumb"], caption=cap, parse_mode=ParseMode.HTML, reply_markup=kb)
+        except TelegramError:
+            await ctx.bot.send_message(chat_id, cap, parse_mode=ParseMode.HTML, reply_markup=kb)
+        try:
+            await status.delete()
+        except TelegramError:
+            pass
+    except Exception as e:                                                 # noqa: BLE001
+        await report_error(ctx, e, "yt_info")
+        await safe_edit(status, tx(lang, "yt_bad"))
+
+
+# ── the download (direct, or in parts) ───────────────────────────────────────
+async def yt_callback(cb: CB, data: str) -> None:
+    started = time.monotonic()
+    uid, lang = cb.uid, cb.lang
+    chat_id = cb.q.message.chat_id
+    if data == "yt_cont":
+        job = await db_get(f"ytjob/{uid}")
+        if not isinstance(job, dict) or not job.get("vid"):
+            return await cb.answer(plain(cb.t("yt_fail")), True)
+        await cb.answer()
+        try:
+            await cb.q.message.delete()
+        except TelegramError:
+            pass
+        return await _yt_run(cb.ctx.bot, uid, job, started)
+    m = re.match(r"^yt_([va])_([A-Za-z0-9_-]{11})_(\d+)$", data)
+    if not m:
+        return
+    audio, vid, h = m.group(1) == "a", m.group(2), int(m.group(3))
+    if not await acquire_lock(uid):
+        return await cb.answer(plain(cb.t("busy_msg")), True)
+    await cb.answer()
+    try:
+        info_cap = ""
+        title, by, dur = "", "", 0
+        x = _YT_X.get(vid)
+        if x and x[1]:
+            title, by, dur = x[1]["title"], x[1]["by"], x[1]["dur"]
+        if not title:
+            cap = (cb.q.message.caption or "").split("\n")
+            title = cap[0].replace("▶️ ", "").strip() if cap else ""
+            by = cap[1].replace("👤", "").split("·")[0].strip() if len(cap) > 1 else ""
+        st = await cb.ctx.bot.send_message(chat_id, tx(lang, "yt_working"), parse_mode=ParseMode.HTML)
+        res = await yt_resolve(vid, h or 720, audio)
+        if not res:
+            await safe_edit(st, tx(lang, "yt_fail"))
+            return await release_lock(uid)
+        size = res.get("size") or await _yt_size(res["v"])
+        dur = res.get("dur") or dur
+        two = bool(res.get("a"))
+        name = safe_name(title or vid, "youtube") + (".m4a" if audio else ".mp4")
+        if not two and size and size <= TG_MAX_BYTES and deadline_left(started) > 14:        # ── straight upload
+            blob = await _yt_dl(res["v"], size, min(40.0, deadline_left(started) - 10))
+            if blob:
+                await safe_edit(st, tx(lang, "st_upload", bar=bar(4)))
+                await chat_action(cb.ctx, chat_id, ChatAction.UPLOAD_VIDEO)
+                cap = _yt_cap(title, by, f"\n🎞 {res['h']}p · {_fmt_mb(len(blob))}" if not audio else f"\n🎵 {_fmt_mb(len(blob))}")
+                await _yt_send(cb.ctx.bot, chat_id, blob, name, cap, audio, dur)
+                await count_download(uid, cb.ctx)
+                try:
+                    await st.delete()
+                except TelegramError:
+                    pass
+                return await release_lock(uid)
+        # ── bigger (or merged / unknown size): cut into playable parts
+        if not ffmpeg_path():
+            await safe_edit(st, tx(lang, "yt_fail"))
+            return await release_lock(uid)
+        if not dur:
+            dur = await _yt_duration(res["v"])
+        if not dur:
+            await safe_edit(st, tx(lang, "yt_fail"))
+            return await release_lock(uid)
+        mb_cap = int(CFG.get("yt_max_mb", 4000))
+        if not size:                                                         # estimate from typical bitrates (Mbit/s)
+            size = int(dur * {1080: 4.5, 720: 2.4, 480: 1.1, 360: 0.7, 240: 0.4, 144: 0.2, 0: 0.13}.get(res["h"], 1.0) * 125_000)
+        if size / 1_000_000 > mb_cap:
+            await safe_edit(st, tx(lang, "yt_toolong", mb=mb_cap))
+            return await release_lock(uid)
+        d0 = max(20.0, dur * (YT_PART_BYTES * 0.88) / max(size, 1))
+        job = {"vid": vid, "h": h or 720, "audio": audio, "t": 0.0, "d": min(d0, dur + 1.0), "k": 0, "dur": dur, "chat": chat_id,
+               "lang": lang, "mid": st.message_id, "title": title, "by": by, "n": max(1, int(size / (YT_PART_BYTES * 0.88)) + 1),
+               "hops": 0, "ts": int(time.time())}
+        await db_put(f"ytjob/{uid}", job)
+        await _yt_run(cb.ctx.bot, uid, job, started)
+    except Exception as e:                                                 # noqa: BLE001
+        await report_error(cb.ctx, e, "yt_callback")
+        try:
+            await cb.ctx.bot.send_message(chat_id, tx(lang, "yt_fail"), parse_mode=ParseMode.HTML)
+        except TelegramError:
+            pass
+        await release_lock(uid)
+
+
+async def _yt_run(bot, uid: int, job: dict, started: float) -> None:
+    """Send as many parts as this invocation's time allows; hand over to a fresh one when time is nearly gone."""
+    chat_id, lang = job["chat"], job["lang"]
+    audio, vid, h = job["audio"], job["vid"], job["h"]
+    ctx = _BotOnly(bot)
+    res = await yt_resolve(vid, h, audio)
+    if not res:
+        await _yt_end(bot, uid, job, ok=False)
+        return
+    last = 22.0
+    while job["t"] < job["dur"] - 0.8:
+        if deadline_left(started) < max(26.0, last * 1.2 + 8):
+            return await _yt_handover(bot, uid, job)
+        t0 = time.monotonic()
+        k = job["k"] + 1
+        try:
+            await bot.edit_message_text(tx(lang, "yt_part", k=k, n=max(k, job["n"]), bar=bar(min(5, int(5 * job["t"] / max(1, job["dur"]))))),
+                                        chat_id, job["mid"], parse_mode=ParseMode.HTML)
+        except TelegramError:
+            pass
+        ext = "m4a" if audio else "mp4"
+        with tempfile.TemporaryDirectory() as td:
+            out = os.path.join(td, f"p.{ext}")
+            ok = False
+            for _try in range(3):
+                d = min(job["d"], job["dur"] - job["t"] + 0.5)
+                ok = await _yt_cut(res, job["t"], d, out, audio, max(20.0, deadline_left(started) - 14))
+                if not ok:
+                    break
+                if os.path.getsize(out) >= TG_MAX_BYTES - 600_000:           # too heavy → shorter parts
+                    job["d"] = max(10.0, d * 0.72)
+                    os.remove(out)
+                    ok = False
+                    continue
+                break
+            if not ok:
+                await _yt_end(bot, uid, job, ok=False)
+                return
+            size = os.path.getsize(out)
+            n_est = max(k, int(math.ceil(job["dur"] / max(1.0, job["d"]))))
+            cap = _yt_cap(job["title"], job["by"], "\n" + tx(lang, "yt_part_cap", title="", k=k, n=n_est).strip())
+            with open(out, "rb") as f:
+                blob = f.read()
+            await chat_action(ctx, chat_id, ChatAction.UPLOAD_VIDEO)
+            await _yt_send(bot, chat_id, blob, f"{safe_name(job['title'] or vid, 'youtube')}_{k:02d}.{ext}", cap, audio, int(d))
+        job["t"] = round(job["t"] + d, 2)
+        job["k"] = k
+        job["n"] = n_est
+        await db_put(f"ytjob/{uid}", job)
+        last = time.monotonic() - t0
+    await _yt_end(bot, uid, job, ok=True)
+
+
+async def _yt_end(bot, uid: int, job: dict, ok: bool) -> None:
+    lang = job["lang"]
+    try:
+        await bot.edit_message_text(tx(lang, "yt_done", k=job["k"]) if ok and job["k"] else tx(lang, "yt_fail"),
+                                    job["chat"], job["mid"], parse_mode=ParseMode.HTML)
+    except TelegramError:
+        pass
+    if ok and job["k"]:
+        await count_download(uid, _BotOnly(bot))
+    await db_del(f"ytjob/{uid}")
+    await release_lock(uid)
+
+
+async def _yt_handover(bot, uid: int, job: dict) -> None:
+    job["hops"] = int(job.get("hops", 0)) + 1
+    await db_put(f"locks/{uid}", time.time())                                # keep the user's lock alive while chaining
+    if job["hops"] <= 60 and await _yt_chain(uid, job):
+        return
+    try:                                                                     # fallback: a button
+        await bot.edit_message_text(tx(job["lang"], "yt_part", k=job["k"] + 1, n=max(job["k"] + 1, job["n"]), bar=bar(3)),
+                                    job["chat"], job["mid"], parse_mode=ParseMode.HTML,
+                                    reply_markup=Kb([[Btn(tx(job["lang"], "yt_cont"), callback_data="yt_cont")]]))
+    except TelegramError:
+        pass
+    await release_lock(uid)
+
+
+async def _yt_chain(uid: int, job: dict) -> bool:
+    if not _SELF_URL or not TOKEN:
+        return False
+    rid = secrets.token_hex(5)
+    job["rid"] = rid
+    await db_put(f"ytjob/{uid}", job)
+    await db_del(f"ytack/{uid}")
+    sig = hmac.new(TOKEN.encode(), f"yt:{uid}:{rid}".encode(), hashlib.sha256).hexdigest()
+    hdr = {"x-telegram-bot-api-secret-token": WEBHOOK_SECRET} if WEBHOOK_SECRET else {}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, read=1.2)) as c:
+            await c.post(_SELF_URL, json={"_jt_chain": 2, "uid": uid, "rid": rid, "sig": sig}, headers=hdr)
+    except (httpx.ReadTimeout, httpx.WriteTimeout):
+        pass
+    except Exception as e:                                                   # noqa: BLE001
+        log.info("yt chain post: %r", e)
+    for _ in range(9):
+        if await db_get(f"ytack/{uid}") == rid:
+            return True
+        await asyncio.sleep(0.7)
+    return False
+
+
+async def ytchain_run(body: dict) -> dict:
+    started = time.monotonic()
+    uid, rid, sig = body.get("uid"), body.get("rid"), body.get("sig")
+    if not (isinstance(uid, int) and isinstance(rid, str) and isinstance(sig, str) and TOKEN):
+        return {"ok": False}
+    good = hmac.new(TOKEN.encode(), f"yt:{uid}:{rid}".encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(good, sig):
+        return {"ok": False}
+    async with new_client() as client:
+        token = _http_ctx.set(client)
+        try:
+            ptb = await get_ptb()
+            await load_cfg()
+            job = await db_get(f"ytjob/{uid}")
+            if not (isinstance(job, dict) and job.get("rid") == rid):
+                return {"ok": False}
+            job.pop("rid", None)
+            await db_put(f"ytjob/{uid}", job)
+            await db_put(f"ytack/{uid}", rid)
+            await _yt_run(ptb.bot, uid, job, started)
+        except Exception as e:                                               # noqa: BLE001
+            log.error("ytchain: %s", traceback.format_exc())
+            try:
+                await report_error(_BotOnly((await get_ptb()).bot), e, "ytchain")
+            except Exception:                                                # noqa: BLE001
+                pass
+            await release_lock(uid)
+        finally:
+            _http_ctx.reset(token)
+    return {"ok": True}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # 9g · PHOTO → EMOJI GRID   (1×1 · 2×2 · 3×3 · 4×4 · 6×6 custom-emoji packs from any picture)
 # ══════════════════════════════════════════════════════════════════════════════
 PEM_SIZES = (1, 2, 3, 4, 6)
@@ -11482,6 +12122,19 @@ class PemError(Exception):
     pass
 
 
+def _pem_crisp(im):
+    """v33: sharpen the colour channels only (no halo on the transparent edge) after the big down-scale."""
+    try:
+        a = im.getchannel("A")
+        rgb = im.convert("RGB").filter(_PF.UnsharpMask(radius=1.1, percent=85, threshold=2))
+        rgb = _PI.blend(rgb, rgb.filter(_PF.SMOOTH_MORE), 0.0)
+        out = rgb.convert("RGBA")
+        out.putalpha(a)
+        return out
+    except Exception:
+        return im
+
+
 def _pem_compose(raw: bytes, g: int, fit: str, sh: str, rot: int):
     """The whole picture as one (g·100)×(g·100) RGBA image."""
     from PIL import ImageOps                                              # type: ignore
@@ -11505,9 +12158,10 @@ def _pem_compose(raw: bytes, g: int, fit: str, sh: str, rot: int):
         out = _PI.new("RGBA", (S, S), (0, 0, 0, 0))
         out.paste(im.resize((w, h), _PI.LANCZOS), ((S - w) // 2, (S - h) // 2))
     elif fit == "str":
-        out = im.resize((S, S), _PI.LANCZOS)
+        out = im.resize((S, S), _PI.LANCZOS, reducing_gap=3.0)
     else:
         out = ImageOps.fit(im, (S, S), _PI.LANCZOS, centering=(0.5, 0.5))
+    out = _pem_crisp(out)
     if sh in ("rd", "ci"):
         ss = 3
         m = _PI.new("L", (S * ss, S * ss), 0)
@@ -11850,6 +12504,8 @@ async def webhook(req: Request, full_path: str = ""):
     host = (req.headers.get("x-forwarded-host") or req.headers.get("host") or "").split(",")[0].strip()
     if host:
         _SELF_URL = f"https://{host}{req.url.path}"
+    if isinstance(body, dict) and body.get("_jt_chain") == 2:             # v34: YouTube parts hand-over
+        return await ytchain_run(body)
     if isinstance(body, dict) and body.get("_jt_chain"):                  # v32: automatic hand-over of a long job (see _lt_chain)
         return await alchain_run(body)
 
