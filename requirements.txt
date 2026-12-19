@@ -5,3 +5,4 @@ imageio-ffmpeg
 Pillow
 arabic-reshaper
 python-bidi
+yt-dlp
