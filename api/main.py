@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v34.0 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v34.1 (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -11524,17 +11524,91 @@ def _fmt_dur(s: int) -> str:
 
 
 # ── extractors ────────────────────────────────────────────────────────────────
-def _ytdlp_sync(url: str):
-    try:
-        import yt_dlp                                                      # type: ignore
-    except Exception:                                                      # noqa: BLE001
-        return None
+_YT_ERR: dict = {}                                                        # vid → [why each extractor failed] (shown to the owner)
+
+
+def _yt_note(vid: str, msg: str) -> None:
+    _YT_ERR.setdefault(vid, []).append(str(msg)[:220])
+    log.info("yt[%s] %s", vid, str(msg)[:220])
+
+
+def _pick_fmts(prog: dict, vonly: dict, aud) -> dict:
+    """{height: {"v","a","size"}} — playable mp4 (H.264 + AAC) only: progressive when it is as good, else video-only + audio (merged by ffmpeg)."""
+    fm = {}
+    for h in YT_QUAL:
+        if h in prog:
+            fm[h] = {"v": prog[h]["url"], "a": None, "size": prog[h]["size"]}
+        if h in vonly and aud and (h not in fm or prog.get(h, {}).get("tbr", 0) < vonly[h]["tbr"] * 0.7):
+            vs, as_ = vonly[h]["size"], aud["size"]
+            fm[h] = {"v": vonly[h]["url"], "a": aud["url"], "size": (vs + as_) if vs and as_ else 0}
+    return fm
+
+
+_IT_CLIENTS = (
+    {"n": "ANDROID_VR", "id": "28", "ver": "1.65.10",
+     "ua": "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+     "ctx": {"clientName": "ANDROID_VR", "clientVersion": "1.65.10", "deviceMake": "Oculus", "deviceModel": "Quest 3",
+             "androidSdkVersion": 32, "osName": "Android", "osVersion": "12L", "hl": "en", "gl": "US"}},
+    {"n": "IOS", "id": "5", "ver": "20.10.4",
+     "ua": "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+     "ctx": {"clientName": "IOS", "clientVersion": "20.10.4", "deviceMake": "Apple", "deviceModel": "iPhone16,2",
+             "osName": "iPhone", "osVersion": "18.3.2.22D82", "hl": "en", "gl": "US"}},
+)
+
+
+async def _innertube(vid: str):
+    """YouTube's own player API as the Android-VR / iOS app calls it — no library, one request, direct links."""
+    for c in _IT_CLIENTS:
+        body = {"videoId": vid, "contentCheckOk": True, "racyCheckOk": True, "context": {"client": c["ctx"]}}
+        hdr = {"User-Agent": c["ua"], "X-YouTube-Client-Name": c["id"], "X-YouTube-Client-Version": c["ver"],
+               "Origin": "https://www.youtube.com", "Content-Type": "application/json"}
+        try:
+            r = await http().post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", json=body, headers=hdr, timeout=15)
+            j = r.json()
+        except Exception as e:                                             # noqa: BLE001
+            _yt_note(vid, f"innertube {c['n']}: {type(e).__name__} {e}")
+            continue
+        ps = j.get("playabilityStatus") or {}
+        if ps.get("status") != "OK":
+            _yt_note(vid, f"innertube {c['n']}: {ps.get('status')} {ps.get('reason', '')}")
+            continue
+        sd, vd = j.get("streamingData") or {}, j.get("videoDetails") or {}
+        prog, vonly, aud = {}, {}, None
+        for f in sd.get("formats") or []:
+            mt, u = str(f.get("mimeType") or ""), f.get("url")
+            h = int(f.get("height") or 0)
+            if u and h and mt.startswith("video/mp4") and "mp4a" in mt:
+                tb = float(f.get("bitrate") or 0)
+                if h not in prog or tb > prog[h]["tbr"]:
+                    prog[h] = {"url": u, "size": int(f.get("contentLength") or 0), "tbr": tb}
+        for f in sd.get("adaptiveFormats") or []:
+            mt, u = str(f.get("mimeType") or ""), f.get("url")
+            if not u:
+                continue
+            tb = float(f.get("bitrate") or 0)
+            if mt.startswith("video/mp4") and "avc1" in mt and f.get("height"):
+                h = int(f["height"])
+                if h not in vonly or tb > vonly[h]["tbr"]:
+                    vonly[h] = {"url": u, "size": int(f.get("contentLength") or 0), "tbr": tb}
+            elif mt.startswith("audio/mp4") and (aud is None or tb > aud["tbr"]):
+                aud = {"url": u, "size": int(f.get("contentLength") or 0), "tbr": tb}
+        fm = _pick_fmts(prog, vonly, aud)
+        if not fm and not aud:
+            _yt_note(vid, f"innertube {c['n']}: no usable links ({len(sd.get('formats') or [])}+{len(sd.get('adaptiveFormats') or [])} formats)")
+            continue
+        return {"title": vd.get("title") or "", "by": vd.get("author") or "", "dur": int(vd.get("lengthSeconds") or 0),
+                "fmts": fm, "audio": aud, "live": bool(vd.get("isLive")), "hdr": {"User-Agent": c["ua"]}, "via": "innertube " + c["n"]}
+    return None
+
+
+def _ytdlp_one(url: str, client):
+    import yt_dlp                                                          # type: ignore
     opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True,
-            "socket_timeout": 15, "cachedir": False, "retries": 1}
+            "socket_timeout": 12, "cachedir": False, "retries": 1}
+    if client:
+        opts["extractor_args"] = {"youtube": {"player_client": [client]}}
     if os.environ.get("YT_PROXY"):
         opts["proxy"] = os.environ["YT_PROXY"]
-    if os.environ.get("YT_CLIENTS"):
-        opts["extractor_args"] = {"youtube": {"player_client": [c.strip() for c in os.environ["YT_CLIENTS"].split(",") if c.strip()]}}
     ck = os.environ.get("YT_COOKIES", "")
     if ck.strip():
         try:
@@ -11548,45 +11622,73 @@ def _ytdlp_sync(url: str):
         info = y.extract_info(url, download=False)
     if not isinstance(info, dict):
         return None
-    prog, vonly, aud = {}, {}, None
+    prog, vonly, aud, hdr = {}, {}, None, {}
     for f in info.get("formats") or []:
         u, proto = f.get("url"), str(f.get("protocol") or "")
-        if not u or not proto.startswith("http") or "m3u8" in proto or "dash" in proto.lower() and "https" not in proto:
+        if not u or not proto.startswith("http") or "m3u8" in proto:
             continue
         h = int(f.get("height") or 0)
         vc, ac, ext = str(f.get("vcodec") or "none"), str(f.get("acodec") or "none"), f.get("ext")
         size = int(f.get("filesize") or f.get("filesize_approx") or 0)
         tbr = float(f.get("tbr") or 0)
-        row = {"url": u, "size": size, "tbr": tbr, "h": h}
+        row = {"url": u, "size": size, "tbr": tbr}
         if vc != "none" and ac != "none" and ext == "mp4" and h:
             if h not in prog or tbr > prog[h]["tbr"]:
                 prog[h] = row
+                hdr = f.get("http_headers") or hdr
         elif vc.startswith("avc1") and ac == "none" and ext == "mp4" and h:
             if h not in vonly or tbr > vonly[h]["tbr"]:
                 vonly[h] = row
+                hdr = f.get("http_headers") or hdr
         elif vc == "none" and ac != "none" and ext in ("m4a", "mp4"):
             if aud is None or float(f.get("abr") or tbr) > aud["tbr"]:
                 aud = {"url": u, "size": size, "tbr": float(f.get("abr") or tbr)}
-    fm = {}
-    for h in YT_QUAL:
-        if h in prog:
-            fm[h] = {"v": prog[h]["url"], "a": None, "size": prog[h]["size"]}
-        if h in vonly and aud and (h not in fm or prog.get(h, {}).get("tbr", 0) < vonly[h]["tbr"] * 0.7):
-            fm[h] = {"v": vonly[h]["url"], "a": aud["url"], "size": (vonly[h]["size"] + aud["size"]) if vonly[h]["size"] and aud["size"] else 0}
+    fm = _pick_fmts(prog, vonly, aud)
+    if not fm and not aud:
+        return None
+    h2 = {k: v for k, v in (hdr or {}).items() if k.lower() in ("user-agent", "accept-language")}
     return {"title": info.get("title") or "", "by": info.get("uploader") or info.get("channel") or "",
-            "dur": int(info.get("duration") or 0), "fmts": fm, "audio": aud, "live": bool(info.get("is_live"))}
+            "dur": int(info.get("duration") or 0), "fmts": fm, "audio": aud, "live": bool(info.get("is_live")),
+            "hdr": h2, "via": f"yt-dlp {client or 'default'}"}
 
 
-async def _ytdlp_info(vid: str):
+def _ytdlp_sync(vid: str):
+    try:
+        import yt_dlp                                                      # noqa: F401  # type: ignore
+    except Exception:                                                      # noqa: BLE001
+        _yt_note(vid, "yt-dlp is not installed")
+        return None
+    clients = [c.strip() for c in os.environ.get("YT_CLIENTS", "").split(",") if c.strip()] or ["android_vr", "tv", "ios", "mweb", None]
+    t0 = time.monotonic()
+    for c in clients:
+        if time.monotonic() - t0 > 24:
+            break
+        try:
+            x = _ytdlp_one(yt_url(vid), c)
+            if x:
+                return x
+            _yt_note(vid, f"yt-dlp {c or 'default'}: no usable formats")
+        except Exception as e:                                             # noqa: BLE001
+            _yt_note(vid, f"yt-dlp {c or 'default'}: {str(e)[:160]}")
+    return None
+
+
+async def _yt_extract(vid: str):
+    """innertube → yt-dlp (several clients); cached for 90 s (links are IP-bound, so same invocation only)."""
     hit = _YT_X.get(vid)
     if hit and time.time() - hit[0] < 90:
         return hit[1]
-    try:
-        x = await asyncio.wait_for(asyncio.to_thread(_ytdlp_sync, yt_url(vid)), 28)
-    except Exception as e:                                                 # noqa: BLE001
-        log.info("yt-dlp failed: %s", str(e)[:200])
-        x = None
-    _YT_X[vid] = (time.time(), x)
+    mode = str(CFG.get("yt_api", "auto"))
+    x = None
+    if mode in ("auto", "innertube"):
+        x = await _innertube(vid)
+    if not x and mode in ("auto", "ytdlp"):
+        try:
+            x = await asyncio.wait_for(asyncio.to_thread(_ytdlp_sync, vid), 30)
+        except Exception as e:                                             # noqa: BLE001
+            _yt_note(vid, f"yt-dlp: {type(e).__name__} {e}")
+    if x:
+        _YT_X[vid] = (time.time(), x)
     return x
 
 
@@ -11624,7 +11726,7 @@ async def _cobalt_get(vid: str, h: int, audio: bool):
 
 
 def yt_have_provider() -> bool:
-    return bool(importlib.util.find_spec("yt_dlp")) or bool(_cobalt_cfg()[0])
+    return True                                                            # the built-in YouTube client needs no package
 
 
 async def yt_info(vid: str) -> dict | None:
@@ -11632,8 +11734,8 @@ async def yt_info(vid: str) -> dict | None:
     info = {"title": "", "by": "", "dur": 0, "fmts": {}, "thumb": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg", "audio": 0}
     mode = str(CFG.get("yt_api", "auto"))
     ok = False
-    if mode in ("auto", "ytdlp"):
-        x = await _ytdlp_info(vid)
+    if mode != "cobalt":
+        x = await _yt_extract(vid)
         if x and (x["fmts"] or x["audio"]):
             info.update(title=x["title"], by=x["by"], dur=x["dur"], audio=(x["audio"] or {}).get("size", 0) or 1)
             info["fmts"] = {h: f["size"] for h, f in x["fmts"].items()}
@@ -11662,20 +11764,21 @@ async def yt_resolve(vid: str, h: int, audio: bool = False) -> dict | None:
     """Fresh direct link(s) — links are tied to the requesting IP, so they are always made right before use.
     → {"v": url, "a": url|None, "size": int, "dur": int, "h": int}"""
     mode = str(CFG.get("yt_api", "auto"))
-    if mode in ("auto", "ytdlp"):
-        x = await _ytdlp_info(vid)
+    if mode != "cobalt":
+        x = await _yt_extract(vid)
         if x:
+            hd = x.get("hdr") or {}
             if audio and x["audio"]:
-                return {"v": x["audio"]["url"], "a": None, "size": x["audio"]["size"], "dur": x["dur"], "h": 0}
+                return {"v": x["audio"]["url"], "a": None, "size": x["audio"]["size"], "dur": x["dur"], "h": 0, "hdr": hd}
             if not audio and x["fmts"]:
                 hs = sorted(x["fmts"], reverse=True)
                 pick = next((q for q in hs if q <= h), hs[-1])
                 f = x["fmts"][pick]
-                return {"v": f["v"], "a": f["a"], "size": f["size"], "dur": x["dur"], "h": pick}
+                return {"v": f["v"], "a": f["a"], "size": f["size"], "dur": x["dur"], "h": pick, "hdr": hd}
     if mode in ("auto", "cobalt"):
         r = await _cobalt_get(vid, h, audio)
         if r:
-            r.update(dur=0, h=0 if audio else h)
+            r.update(dur=0, h=0 if audio else h, hdr={})
             return r
     return None
 
@@ -11683,9 +11786,9 @@ async def yt_resolve(vid: str, h: int, audio: bool = False) -> dict | None:
 _YT_HDR = {"User-Agent": YT_UA, "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9"}
 
 
-async def _yt_size(url: str) -> int:
+async def _yt_size(url: str, hdr: dict | None = None) -> int:
     try:
-        r = await http().get(url, headers={**_YT_HDR, "Range": "bytes=0-0"}, timeout=httpx.Timeout(12, connect=8), follow_redirects=True)
+        r = await http().get(url, headers={**_YT_HDR, **(hdr or {}), "Range": "bytes=0-0"}, timeout=httpx.Timeout(12, connect=8), follow_redirects=True)
         cr = r.headers.get("content-range", "")
         if "/" in cr and cr.rsplit("/", 1)[1].isdigit():
             return int(cr.rsplit("/", 1)[1])
@@ -11697,7 +11800,7 @@ async def _yt_size(url: str) -> int:
     return 0
 
 
-async def _yt_dl(url: str, size: int, timeout: float):
+async def _yt_dl(url: str, size: int, timeout: float, hdr: dict | None = None):
     """The file in memory — 4 parallel ranges (a single googlevideo stream is throttled)."""
     CH = 6_000_000
     rngs = [(s, min(size - 1, s + CH - 1)) for s in range(0, size, CH)]
@@ -11708,8 +11811,14 @@ async def _yt_dl(url: str, size: int, timeout: float):
         async with sem:
             for _ in range(2):
                 try:
-                    r = await http().get(url, headers={**_YT_HDR, "Range": f"bytes={a}-{b}"},
+                    r = await http().get(url, headers={**_YT_HDR, **(hdr or {}), "Range": f"bytes={a}-{b}"},
                                          timeout=httpx.Timeout(30, connect=10), follow_redirects=True)
+                    if r.status_code not in (200, 206) and "googlevideo" in url:     # some clients want ?range= instead of the header
+                        r = await http().get(url + f"&range={a}-{b}", headers={**_YT_HDR, **(hdr or {})},
+                                             timeout=httpx.Timeout(30, connect=10), follow_redirects=True)
+                        if r.status_code == 200 and len(r.content) == b - a + 1:
+                            out[i] = r.content
+                            return
                     if r.status_code == 206 and len(r.content) == b - a + 1:
                         out[i] = r.content
                         return
@@ -11728,12 +11837,12 @@ async def _yt_dl(url: str, size: int, timeout: float):
     return None if any(p is None for p in out) else b"".join(out)
 
 
-async def _yt_duration(url: str) -> int:
+async def _yt_duration(url: str, ua: str = YT_UA) -> int:
     exe = ffmpeg_path()
     if not exe:
         return 0
     try:
-        p = await asyncio.create_subprocess_exec(exe, "-user_agent", YT_UA, "-i", url, stdout=asyncio.subprocess.DEVNULL,
+        p = await asyncio.create_subprocess_exec(exe, "-user_agent", ua, "-i", url, stdout=asyncio.subprocess.DEVNULL,
                                                  stderr=asyncio.subprocess.PIPE)
         _, err = await asyncio.wait_for(p.communicate(), 20)
     except Exception:                                                      # noqa: BLE001
@@ -11746,7 +11855,7 @@ async def _yt_cut(res: dict, start: float, dur: float, out: str, audio: bool, ti
     exe = ffmpeg_path()
     if not exe:
         return False
-    args = [exe, "-y", "-v", "error", "-user_agent", YT_UA]
+    args = [exe, "-y", "-v", "error", "-user_agent", (res.get("hdr") or {}).get("User-Agent") or YT_UA]
     ins = [res["v"]] + ([res["a"]] if res.get("a") else [])
     for u in ins:
         if start > 0:
@@ -11824,7 +11933,11 @@ async def process_youtube(update: Update, ctx, vid: str, lang: str) -> None:
     try:
         info = await yt_info(vid)
         if not info:
-            return await safe_edit(status, tx(lang, "yt_bad"))
+            why = "\n".join(_YT_ERR.get(vid, [])[-6:])
+            txt = tx(lang, "yt_bad")
+            if why and (is_admin(uid) or is_owner(uid)):                 # the owner sees WHY it failed
+                txt += "\n\n<b>🛠 Owner info:</b>\n<code>" + esc(clip(why, 700)) + "</code>"
+            return await safe_edit(status, txt)
         note = tx(lang, "yt_note") if any(s and s > TG_MAX_BYTES for s in info["fmts"].values()) else ""
         cap = tx(lang, "yt_card", title=esc(clip(info["title"], 180)), by=esc(clip(info["by"], 60)),
                  dur=_fmt_dur(info["dur"]), note=note)
@@ -11877,14 +11990,15 @@ async def yt_callback(cb: CB, data: str) -> None:
         st = await cb.ctx.bot.send_message(chat_id, tx(lang, "yt_working"), parse_mode=ParseMode.HTML)
         res = await yt_resolve(vid, h or 720, audio)
         if not res:
-            await safe_edit(st, tx(lang, "yt_fail"))
+            why = "\n".join(_YT_ERR.get(vid, [])[-6:])
+            await safe_edit(st, tx(lang, "yt_fail") + (("\n\n<code>" + esc(clip(why, 600)) + "</code>") if why and (is_admin(uid) or is_owner(uid)) else ""))
             return await release_lock(uid)
-        size = res.get("size") or await _yt_size(res["v"])
+        size = res.get("size") or await _yt_size(res["v"], res.get("hdr"))
         dur = res.get("dur") or dur
         two = bool(res.get("a"))
         name = safe_name(title or vid, "youtube") + (".m4a" if audio else ".mp4")
         if not two and size and size <= TG_MAX_BYTES and deadline_left(started) > 14:        # ── straight upload
-            blob = await _yt_dl(res["v"], size, min(40.0, deadline_left(started) - 10))
+            blob = await _yt_dl(res["v"], size, min(40.0, deadline_left(started) - 10), res.get("hdr"))
             if blob:
                 await safe_edit(st, tx(lang, "st_upload", bar=bar(4)))
                 await chat_action(cb.ctx, chat_id, ChatAction.UPLOAD_VIDEO)
@@ -11901,7 +12015,7 @@ async def yt_callback(cb: CB, data: str) -> None:
             await safe_edit(st, tx(lang, "yt_fail"))
             return await release_lock(uid)
         if not dur:
-            dur = await _yt_duration(res["v"])
+            dur = await _yt_duration(res["v"], (res.get("hdr") or {}).get("User-Agent") or YT_UA)
         if not dur:
             await safe_edit(st, tx(lang, "yt_fail"))
             return await release_lock(uid)
