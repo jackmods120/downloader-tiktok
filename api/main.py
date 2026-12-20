@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v38   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v39   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,10 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v39: latest-videos fix — tikwm allows ~1 request/second, and the
+  profile card + posts calls back-to-back hit that limit, so "latest videos" always
+  said unavailable. fetch_latest now retries with a pause, tries POST and a smaller
+  count, and logs the provider's real message.
 What changed in v38: NEW Instagram downloads — send an Instagram reel / post / TV link
   and the bot fetches it through the same cobalt instances as YouTube (COBALT_API):
   videos, single photos and whole carousels (picker) are sent back, sniffed by bytes.
@@ -2391,14 +2395,27 @@ def profile_kb(lang: str, user: str, followed: bool = False) -> Kb:
 async def fetch_latest(username: str, n: int) -> list | None:
     """Newest `n` VIDEO posts as normalised media dicts · [] = none · None = provider failure."""
     t = min(int(CFG.get("api_timeout", 40)), 20)
-    try:
-        r = await http().get("https://www.tikwm.com/api/user/posts",
-                             params={"unique_id": f"@{username}", "count": 30, "cursor": 0}, timeout=t)
-        j = r.json()
-    except Exception as e:
-        log.info("tikwm posts failed: %s", e)
-        return None
-    if j.get("code") != 0 or not isinstance(j.get("data"), dict):
+    j = None
+    attempts = [("get", {"params": {"unique_id": f"@{username}", "count": 30, "cursor": 0}}),
+                ("get", {"params": {"unique_id": f"@{username}", "count": 30, "cursor": 0}}),
+                ("post", {"data": {"unique_id": f"@{username}", "count": 30, "cursor": 0}}),
+                ("get", {"params": {"unique_id": username, "count": 10, "cursor": 0}})]
+    for i, (meth, kw) in enumerate(attempts):
+        if i:
+            await asyncio.sleep(1.4)                   # provider allows ~1 request / second
+        try:
+            r = await getattr(http(), meth)("https://www.tikwm.com/api/user/posts", timeout=t, **kw)
+            j = r.json()
+        except Exception as e:                         # noqa: BLE001
+            log.info("tikwm posts %s failed: %s", meth, e)
+            j = None
+            continue
+        if isinstance(j, dict) and j.get("code") == 0 and isinstance(j.get("data"), dict):
+            break
+        log.info("tikwm posts %s → code=%s msg=%s", meth,
+                 j.get("code") if isinstance(j, dict) else None,
+                 j.get("msg") if isinstance(j, dict) else None)
+    if not isinstance(j, dict) or j.get("code") != 0 or not isinstance(j.get("data"), dict):
         return None
     vids = [d for d in (j["data"].get("videos") or []) if isinstance(d, dict)]
     vids.sort(key=lambda d: _to_int(d.get("create_time") or d.get("createTime")), reverse=True)  # pinned posts lead otherwise
