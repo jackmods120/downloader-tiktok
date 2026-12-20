@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v42   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v44   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,16 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v44: audio cover + audio studio — the edit-names menu under an
+  audio now also changes the cover picture (send a photo; it is embedded as ID3
+  APIC and set as the Telegram thumbnail), and a new main-menu section
+  "🎧 دەستکاری دەنگ" edits any audio/voice the user sends: title, artist, cover,
+  cut (type 0:10-0:40), speed, volume, reverse, fade, convert to MP3 / voice.
+What changed in v43: gentler YouTube retry — the cobalt relay answered
+  error.too_many_requests (429, seen in runtime logs 2026-12-20 23:47) because v42
+  asked twice per invocation and retries came back-to-back. Now one parallel ask per
+  invocation, then the handover waits 20 s before the next try, up to 8 tries.
+  Every other public instance needs a browser JWT or is dead (re-tested 2026-12-20).
 What changed in v42: YouTube retry — the cobalt relay now fails most single tries
   (relay.all_instances_failed / youtube.login, verified live 2026-12-20 evening:
   1 of 3 tries opened a tunnel, 37 s), so one tap = one try kept failing even for a
@@ -565,6 +575,21 @@ L["ku"] = {
     "aedit_empty": "⚠️ ناوێکی ڕاست بنووسە (نووسین).",
     "aedit_noaudio": "ئەم فایلە وەک گۆرانی نەنێردراوە، ناتوانرێت ناوەکەی بگۆڕدرێت.",
     "aedit_same": "ℹ️ ئەمە هەمان ناوی ئێستایە.",
+    "b_aedit_cover": "🖼 وێنەی دەنگ",
+    "ask_aedit_cover": "🖼 <b>وێنە نوێیەکە بنێرە</b>\n<i>(وەڵامی ئەم پەیامە بدەرەوە بە وێنەکە)</i>",
+    "aedit_cover_done": "✅ <b>وێنەی دەنگەکە نوێ کرایەوە</b> 🖼",
+    "b_austudio": "🎧 دەستکاری دەنگ",
+    "austudio_ask": "🎧 <b>دەنگەکە بنێرە</b>\nهەر دەنگێک یان دەنگی دەمی (voice) بنێرە، دواتر هەڵبژێرە چی لێ بکەم 👇",
+    "austudio_menu": "🎧 <b>دەستکاری دەنگ</b>\n🎵 {title}\nچی لێ بکەم؟ 👇",
+    "b_au_cut": "✂️ بڕین", "b_au_speed": "⏩ خێرایی", "b_au_vol": "🔊 دەنگ بەرز/نزم",
+    "b_au_rev": "🔄 پێچەوانە", "b_au_fade": "🌅 کاڵبوونەوە", "b_au_mp3": "🎵 بۆ MP3",
+    "b_au_voice": "🎤 بۆ دەنگی دەمی",
+    "ask_au_cut": "✂️ <b>کاتەکە بنووسە</b>\nوەک: <code>0:10-0:40</code> یان <code>10-40</code>\n<i>(وەڵامی ئەم پەیامە بدەرەوە)</i>",
+    "au_working": "⏳ دەستکاری دەکرێت…",
+    "au_done": "✅ <b>تەواو بوو</b> 🎧",
+    "au_fail": "❌ نەتوانرا دەستکاری بکرێت. دووبارە هەوڵبدەرەوە.",
+    "au_expired": "⌛ کاتەکە بەسەرچوو. دەنگەکە دووبارە بنێرەوە.",
+    "au_badcut": "⚠️ کاتەکە ڕاست بنووسە، وەک: <code>0:10-0:40</code>",
     # ── discover (search + trending) ──────────────────────────────────────────
     "b_disc_kurd": "🏔 ڤیدیۆی کوردی",
     "disc_kurd_title": "🏔 <b>ڤیدیۆی کوردی</b>\n\nبابەتێک هەڵبژێرە و باشترین ڤیدیۆکانی کوردستانت بۆ دێنم:",
@@ -944,6 +969,21 @@ L["en"] = {
     "aedit_empty": "⚠️ Please send a valid name (text).",
     "aedit_noaudio": "This file wasn't sent as audio, so its name can't be changed.",
     "aedit_same": "ℹ️ That is already the current name.",
+    "b_aedit_cover": "🖼 Cover picture",
+    "ask_aedit_cover": "🖼 <b>Send the new picture</b>\n<i>(reply to this message with the photo)</i>",
+    "aedit_cover_done": "✅ <b>Cover updated</b> 🖼",
+    "b_austudio": "🎧 Edit audio",
+    "austudio_ask": "🎧 <b>Send the audio</b>\nSend any audio or voice message, then choose what to do 👇",
+    "austudio_menu": "🎧 <b>Edit audio</b>\n🎵 {title}\nWhat shall I do? 👇",
+    "b_au_cut": "✂️ Cut", "b_au_speed": "⏩ Speed", "b_au_vol": "🔊 Volume",
+    "b_au_rev": "🔄 Reverse", "b_au_fade": "🌅 Fade", "b_au_mp3": "🎵 To MP3",
+    "b_au_voice": "🎤 To voice",
+    "ask_au_cut": "✂️ <b>Type the times</b>\nLike: <code>0:10-0:40</code> or <code>10-40</code>\n<i>(reply to this message)</i>",
+    "au_working": "⏳ Editing…",
+    "au_done": "✅ <b>Done</b> 🎧",
+    "au_fail": "❌ Couldn't edit it. Try again.",
+    "au_expired": "⌛ Expired. Send the audio again.",
+    "au_badcut": "⚠️ Type the times like: <code>0:10-0:40</code>",
     # ── discover (search + trending) ──────────────────────────────────────────
     "b_disc_kurd": "🏔 Kurdish videos",
     "disc_kurd_title": "🏔 <b>Kurdish videos</b>\n\nPick a topic and I will bring you the best videos from Kurdistan:",
@@ -1320,6 +1360,21 @@ L["ar"] = {
     "aedit_empty": "⚠️ أرسل اسماً صالحاً (نص).",
     "aedit_noaudio": "لم يُرسل هذا الملف كصوت لذا لا يمكن تغيير اسمه.",
     "aedit_same": "ℹ️ هذا هو الاسم الحالي بالفعل.",
+    "b_aedit_cover": "🖼 صورة الصوت",
+    "ask_aedit_cover": "🖼 <b>أرسل الصورة الجديدة</b>\n<i>(رُدّ على هذه الرسالة بالصورة)</i>",
+    "aedit_cover_done": "✅ <b>تم تحديث الصورة</b> 🖼",
+    "b_austudio": "🎧 تعديل الصوت",
+    "austudio_ask": "🎧 <b>أرسل الصوت</b>\nأرسل أي صوت أو رسالة صوتية ثم اختر ماذا أفعل 👇",
+    "austudio_menu": "🎧 <b>تعديل الصوت</b>\n🎵 {title}\nماذا أفعل؟ 👇",
+    "b_au_cut": "✂️ قص", "b_au_speed": "⏩ السرعة", "b_au_vol": "🔊 الصوت",
+    "b_au_rev": "🔄 عكس", "b_au_fade": "🌅 تلاشي", "b_au_mp3": "🎵 إلى MP3",
+    "b_au_voice": "🎤 إلى رسالة صوتية",
+    "ask_au_cut": "✂️ <b>اكتب الوقت</b>\nمثل: <code>0:10-0:40</code> أو <code>10-40</code>\n<i>(رُدّ على هذه الرسالة)</i>",
+    "au_working": "⏳ جارٍ التعديل…",
+    "au_done": "✅ <b>تم</b> 🎧",
+    "au_fail": "❌ تعذّر التعديل. حاول مجدداً.",
+    "au_expired": "⌛ انتهت الصلاحية. أرسل الصوت مجدداً.",
+    "au_badcut": "⚠️ اكتب الوقت مثل: <code>0:10-0:40</code>",
     # ── discover (search + trending) ──────────────────────────────────────────
     "b_disc_kurd": "🏔 فيديوهات كردية",
     "disc_kurd_title": "🏔 <b>فيديوهات كردية</b>\n\nاختر موضوعاً وسأحضر لك أفضل الفيديوهات من كوردستان:",
@@ -3303,6 +3358,7 @@ def audio_kb(lang: str) -> Kb:
 def aedit_menu_kb(lang: str) -> Kb:
     return Kb([[Btn(tx(lang, "b_aedit_title"), callback_data="aedit_t"),
                 Btn(tx(lang, "b_aedit_perf"), callback_data="aedit_p")],
+               [Btn(tx(lang, "b_aedit_cover"), callback_data="aedit_c")],
                [Btn(tx(lang, "b_aedit_back"), callback_data="aedit_x")]])
 
 
@@ -3385,6 +3441,7 @@ def menu_view(uid: int, lang: str, name: str) -> tuple[str, Kb]:
         [Btn(tx(lang, "b_emo"), callback_data="emo_new")],
         [Btn(tx(lang, "b_lt"), callback_data="lt_new")],
         [Btn(tx(lang, "b_pem"), callback_data="pem_new")],
+        [Btn(tx(lang, "b_austudio"), callback_data="au_new")],
         [Btn(tx(lang, "b_hist"), callback_data="my_hist_0"),
          Btn(tx(lang, "b_favs"), callback_data="my_fav_0")],
         [Btn(tx(lang, "b_fwlist"), callback_data="fw_list"),
@@ -3787,6 +3844,28 @@ async def route(cb: CB, data: str):
             pass
         return await m.reply_text(cb.t("ask_aedit_title" if field == "title" else "ask_aedit_perf",
                                        cur=esc(clip(cur, 80))), reply_markup=ForceReply(selective=True))
+
+    if data == "aedit_c":
+        m = cb.q.message
+        a = m.audio
+        if not a:
+            return await cb.answer(cb.t("aedit_noaudio"), True)
+        await cb.answer()
+        await session_save(f"aedit_{uid}", {"chat": m.chat_id, "mid": m.message_id, "field": "cover",
+                                            "file_id": a.file_id, "dur": a.duration or 0,
+                                            "title": a.title or "", "performer": a.performer or ""})
+        try:
+            await m.edit_reply_markup(reply_markup=audio_kb(lang))
+        except TelegramError:
+            pass
+        return await m.reply_text(cb.t("ask_aedit_cover"), reply_markup=ForceReply(selective=True))
+
+    if data == "au_new":
+        await cb.answer()
+        return await cb.q.message.reply_text(cb.t("austudio_ask"))
+
+    if data.startswith("au_"):
+        return await au_callback(cb, data)
 
     if data.startswith("pf_"):                           # profile-hub buttons: pf_<s|v|f>_<username>
         parts = data.split("_", 2)
@@ -6745,7 +6824,7 @@ async def process_story(update: Update, ctx, username: str, lang: str, started: 
         await release_lock(uid)
 
 
-def tag_mp3(data: bytes, title: str, performer: str) -> bytes:
+def tag_mp3(data: bytes, title: str, performer: str, cover: bytes | None = None) -> bytes:
     """Write title + artist into the file's OWN ID3v2.3 tag, so players and saved copies show the
     new names too (Telegram's own display comes from the send parameters). MP3 only; any other
     format — or anything unexpected — is returned untouched."""
@@ -6761,6 +6840,9 @@ def tag_mp3(data: bytes, title: str, performer: str) -> bytes:
             body = b"\x01" + text.encode("utf-16") + b"\x00\x00"             # UTF-16 (BOM) + terminator
             return fid + len(body).to_bytes(4, "big") + b"\x00\x00" + body
         frames = frame(b"TIT2", title) + frame(b"TPE1", performer)
+        if cover:                                            # APIC: embedded cover picture
+            body = b"\x00image/jpeg\x00\x03\x00" + cover
+            frames += b"APIC" + len(body).to_bytes(4, "big") + b"\x00\x00" + body
         n = len(frames)
         sync = bytes([(n >> 21) & 0x7F, (n >> 14) & 0x7F, (n >> 7) & 0x7F, n & 0x7F])
         return b"ID3\x03\x00\x00" + sync + frames + audio
@@ -6838,6 +6920,325 @@ async def handle_audio_edit(update: Update, ctx, field: str, text: str, lang: st
                 pass
 
 
+def _cover_jpeg(data: bytes) -> bytes | None:
+    """Square 320x320 JPEG for Telegram audio thumbnails / ID3 APIC."""
+    try:
+        import io
+        from PIL import Image
+        im = Image.open(io.BytesIO(data)).convert("RGB")
+        w, h = im.size
+        side = min(w, h)
+        im = im.crop(((w - side) // 2, (h - side) // 2, (w + side) // 2, (h + side) // 2))
+        im = im.resize((320, 320))
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=85)
+        return buf.getvalue()
+    except Exception:                                                        # noqa: BLE001
+        return None
+
+
+def _is_cover_reply(msg) -> bool:
+    r = getattr(msg, "reply_to_message", None)
+    if not r or not r.from_user or not r.from_user.is_bot or not r.text:
+        return False
+    heads = {plain(tx(l, "ask_aedit_cover")).split("\n")[0] for l in L}
+    return r.text.split("\n")[0].strip() in heads
+
+
+async def handle_audio_cover(update: Update, ctx, lang: str) -> None:
+    """Photo reply → same audio message re-published with the new cover."""
+    msg, uid = update.effective_message, update.effective_user.id
+    if not await gate_message(update, ctx, uid, lang):
+        return
+    s = await session_get(f"aedit_{uid}")
+    if not s or s.get("field") != "cover" or not s.get("file_id"):
+        return await msg.reply_text(tx(lang, "aedit_expired"))
+    pf = _photo_file(msg)
+    try:
+        f = await ctx.bot.get_file(pf[0])
+        cover = _cover_jpeg(bytes(await f.download_as_bytearray()))
+        f2 = await ctx.bot.get_file(s["file_id"])
+        data = bytes(await f2.download_as_bytearray())
+    except Exception as e:                                                   # noqa: BLE001
+        log.info("audio cover: fetch failed: %s", e)
+        return await msg.reply_text(tx(lang, "aedit_fail"))
+    if not cover:
+        return await msg.reply_text(tx(lang, "aedit_fail"))
+    title, perf = s.get("title") or "TikTok", s.get("performer") or "TikTok"
+    data = tag_mp3(data, title, perf, cover)
+    is_m4a = data[4:8] == b"ftyp"
+    fn = f"{safe_name(title, 'audio')}.{'m4a' if is_m4a else 'mp3'}"
+    caption = pe_text(f"🎵 <a href=\"https://t.me/{BOT_USERNAME}\">@{esc(BOT_USERNAME)}</a>")
+    chat_id, mid = int(s["chat"]), int(s["mid"])
+    try:
+        await ctx.bot.edit_message_media(
+            chat_id=chat_id, message_id=mid,
+            media=InputMediaAudio(InputFile(data, filename=fn), caption=caption, parse_mode=ParseMode.HTML,
+                                  title=title, performer=perf, duration=_to_int(s.get("dur")) or None,
+                                  thumbnail=InputFile(cover, filename="cover.jpg")),
+            reply_markup=audio_kb(lang), **_UP)
+    except TelegramError as e:
+        log.info("audio cover: edit failed (%s) → re-sending", e)
+        try:
+            await ctx.bot.send_audio(chat_id, InputFile(data, filename=fn), title=title, performer=perf,
+                                     caption=caption, thumbnail=InputFile(cover, filename="cover.jpg"),
+                                     reply_markup=audio_kb(lang), **_UP)
+            try:
+                await ctx.bot.delete_message(chat_id, mid)
+            except TelegramError:
+                pass
+        except TelegramError:
+            return await msg.reply_text(tx(lang, "aedit_fail"))
+    await ctx.bot.send_message(chat_id, tx(lang, "aedit_cover_done"),
+                               reply_parameters=ReplyParameters(message_id=mid, allow_sending_without_reply=True))
+    for m_id in (msg.message_id, getattr(msg.reply_to_message, "message_id", None)):
+        if m_id:
+            try:
+                await ctx.bot.delete_message(chat_id, m_id)
+            except TelegramError:
+                pass
+
+
+# ── 🎧 audio studio: edit any audio / voice the user sends ───────────────────
+def au_menu_kb(lang: str) -> Kb:
+    return Kb([[Btn(tx(lang, "b_aedit_title"), callback_data="au_t"),
+                Btn(tx(lang, "b_aedit_perf"), callback_data="au_p")],
+               [Btn(tx(lang, "b_aedit_cover"), callback_data="au_c"),
+                Btn(tx(lang, "b_au_cut"), callback_data="au_cut")],
+               [Btn(tx(lang, "b_au_speed"), callback_data="au_spd"),
+                Btn(tx(lang, "b_au_vol"), callback_data="au_vol")],
+               [Btn(tx(lang, "b_au_rev"), callback_data="au_rev"),
+                Btn(tx(lang, "b_au_fade"), callback_data="au_fade")],
+               [Btn(tx(lang, "b_au_mp3"), callback_data="au_mp3"),
+                Btn(tx(lang, "b_au_voice"), callback_data="au_voice")],
+               [Btn(tx(lang, "b_delete"), callback_data="close")]])
+
+
+def au_speed_kb(lang: str) -> Kb:
+    return Kb([[Btn(x, callback_data=f"au_sp_{x}") for x in ("0.5", "0.75", "1.25")],
+               [Btn(x, callback_data=f"au_sp_{x}") for x in ("1.5", "2")],
+               [Btn(tx(lang, "b_aedit_back"), callback_data="au_back")]])
+
+
+def au_vol_kb(lang: str) -> Kb:
+    return Kb([[Btn("🔊 +50%", callback_data="au_vo_1.5"), Btn("🔊 +100%", callback_data="au_vo_2")],
+               [Btn("🔉 −50%", callback_data="au_vo_0.5")],
+               [Btn(tx(lang, "b_aedit_back"), callback_data="au_back")]])
+
+
+async def au_on_audio(update: Update, ctx, lang: str) -> None:
+    msg, uid = update.effective_message, update.effective_user.id
+    if not await gate_message(update, ctx, uid, lang):
+        return
+    a = msg.audio or msg.voice or msg.document
+    title = clip(getattr(a, "title", "") or getattr(a, "file_name", "") or "audio", 60)
+    perf = clip(getattr(a, "performer", "") or "", 60)
+    await session_save(f"au_{uid}", {"file_id": a.file_id, "title": title, "performer": perf,
+                                     "dur": getattr(a, "duration", 0) or 0, "cover_fid": ""})
+    await msg.reply_text(tx(lang, "austudio_menu", title=esc(title)), reply_markup=au_menu_kb(lang))
+
+
+def _au_reply_field(msg) -> str | None:
+    r = getattr(msg, "reply_to_message", None)
+    if not r or not r.from_user or not r.from_user.is_bot or not r.text:
+        return None
+    head = r.text.split("\n")[0].strip()
+    for key, field in (("ask_aedit_title", "title"), ("ask_aedit_perf", "performer"),
+                       ("ask_aedit_cover", "cover"), ("ask_au_cut", "cut")):
+        if head in {plain(tx(l, key, cur="")).split("\n")[0] for l in L}:
+            return field
+    return None
+
+
+async def _au_fetch(ctx, s: dict) -> bytes | None:
+    try:
+        f = await ctx.bot.get_file(s["file_id"])
+        return bytes(await f.download_as_bytearray())
+    except Exception as e:                                                   # noqa: BLE001
+        log.info("au fetch failed: %s", e)
+        return None
+
+
+def _au_ffmpeg_sync(data: bytes, filt: str, ext: str, extra: list | None = None) -> bytes | None:
+    ff = ffmpeg_path()
+    if not ff:
+        return None
+    import subprocess
+    with tempfile.TemporaryDirectory() as td:
+        src, dst = os.path.join(td, "in"), os.path.join(td, f"out.{ext}")
+        with open(src, "wb") as fh:
+            fh.write(data)
+        cmd = [ff, "-y", "-v", "error", "-i", src]
+        if filt:
+            cmd += ["-af", filt]
+        cmd += (extra or []) + [dst]
+        try:
+            subprocess.run(cmd, timeout=45, check=True, capture_output=True)
+            with open(dst, "rb") as fh:
+                return fh.read()
+        except Exception as e:                                               # noqa: BLE001
+            log.info("au ffmpeg failed: %s", e)
+            return None
+
+
+async def _au_send(ctx, chat_id: int, lang: str, s: dict, data: bytes, voice: bool = False) -> bool:
+    title, perf = s.get("title") or "audio", s.get("performer") or ""
+    cover = None
+    if s.get("cover_fid"):
+        try:
+            f = await ctx.bot.get_file(s["cover_fid"])
+            cover = _cover_jpeg(bytes(await f.download_as_bytearray()))
+        except Exception:                                                    # noqa: BLE001
+            cover = None
+    try:
+        if voice:
+            await ctx.bot.send_voice(chat_id, InputFile(data, filename="voice.ogg"),
+                                     reply_markup=au_menu_kb(lang), **_UP)
+        else:
+            data = tag_mp3(data, title, perf or "TikTok", cover)
+            await ctx.bot.send_audio(chat_id, InputFile(data, filename=f"{safe_name(title, 'audio')}.mp3"),
+                                     title=title, performer=perf or None, caption=f"🎵 {bot_tag()}",
+                                     thumbnail=InputFile(cover, filename="cover.jpg") if cover else None,
+                                     reply_markup=audio_kb(lang), **_UP)
+        return True
+    except TelegramError as e:
+        log.info("au send failed: %s", e)
+        return False
+
+
+async def _au_op(cb, s: dict, filt: str, ext: str = "mp3", extra: list | None = None,
+                 voice: bool = False) -> None:
+    lang, uid = cb.lang, cb.uid
+    st = await cb.q.message.reply_text(cb.t("au_working"))
+    data = await _au_fetch(cb.ctx, s)
+    out = None
+    if data:
+        out = await asyncio.to_thread(_au_ffmpeg_sync, data, filt, ext, extra)
+    ok = bool(out) and await _au_send(cb.ctx, cb.q.message.chat_id, lang, s, out, voice)
+    try:
+        await st.edit_text(cb.t("au_done" if ok else "au_fail"))
+    except TelegramError:
+        pass
+
+
+async def au_callback(cb, data: str) -> None:
+    lang, uid = cb.lang, cb.uid
+    s = await session_get(f"au_{uid}")
+    if not s or not s.get("file_id"):
+        return await cb.answer(cb.t("au_expired"), True)
+    await cb.answer()
+    m = cb.q.message
+    if data == "au_back":
+        try:
+            await m.edit_reply_markup(reply_markup=au_menu_kb(lang))
+        except TelegramError:
+            pass
+        return
+    if data in ("au_t", "au_p", "au_c", "au_cut"):
+        s["pending"] = {"au_t": "title", "au_p": "performer", "au_c": "cover", "au_cut": "cut"}[data]
+        await session_save(f"au_{uid}", s)
+        key = {"au_t": "ask_aedit_title", "au_p": "ask_aedit_perf",
+               "au_c": "ask_aedit_cover", "au_cut": "ask_au_cut"}[data]
+        cur = s.get("title") if data == "au_t" else s.get("performer") or ""
+        return await m.reply_text(cb.t(key, cur=esc(clip(cur or "", 80))),
+                                  reply_markup=ForceReply(selective=True))
+    if data == "au_spd":
+        try:
+            await m.edit_reply_markup(reply_markup=au_speed_kb(lang))
+        except TelegramError:
+            pass
+        return
+    if data == "au_vol":
+        try:
+            await m.edit_reply_markup(reply_markup=au_vol_kb(lang))
+        except TelegramError:
+            pass
+        return
+    if data.startswith("au_sp_"):
+        x = float(data[6:])
+        return await _au_op(cb, s, f"atempo={x}", extra=["-b:a", "192k"])
+    if data.startswith("au_vo_"):
+        return await _au_op(cb, s, f"volume={data[6:]}", extra=["-b:a", "192k"])
+    if data == "au_rev":
+        return await _au_op(cb, s, "areverse", extra=["-b:a", "192k"])
+    if data == "au_fade":
+        dur = int(s.get("dur") or 0)
+        filt = "afade=t=in:st=0:d=3" + (f",afade=t=out:st={max(0, dur - 3)}:d=3" if dur > 6 else "")
+        return await _au_op(cb, s, filt, extra=["-b:a", "192k"])
+    if data == "au_mp3":
+        return await _au_op(cb, s, "", extra=["-b:a", "192k"])
+    if data == "au_voice":
+        return await _au_op(cb, s, "", ext="ogg", extra=["-c:a", "libopus", "-b:a", "64k"], voice=True)
+
+
+def _au_parse_time(t: str) -> float | None:
+    t = t.strip()
+    try:
+        if ":" in t:
+            parts = [float(x) for x in t.split(":")]
+            sec = 0.0
+            for x in parts:
+                sec = sec * 60 + x
+            return sec
+        return float(t)
+    except ValueError:
+        return None
+
+
+async def au_on_reply(update: Update, ctx, lang: str) -> None:
+    msg, uid = update.effective_message, update.effective_user.id
+    if not await gate_message(update, ctx, uid, lang):
+        return
+    s = await session_get(f"au_{uid}")
+    field = _au_reply_field(msg)
+    if not s or not s.get("file_id") or s.get("pending") != field:
+        return await msg.reply_text(tx(lang, "au_expired"))
+    s["pending"] = ""
+    chat_id = msg.chat_id
+    if field == "cover":
+        pf = _photo_file(msg)
+        if not pf:
+            return await msg.reply_text(tx(lang, "ask_aedit_cover"), reply_markup=ForceReply(selective=True))
+        s["cover_fid"] = pf[0]
+        await session_save(f"au_{uid}", s)
+        data = await _au_fetch(ctx, s)
+        out = await asyncio.to_thread(_au_ffmpeg_sync, data, "", "mp3", ["-b:a", "192k"]) if data else None
+        ok = bool(out) and await _au_send(ctx, chat_id, lang, s, out)
+        return await msg.reply_text(tx(lang, "aedit_cover_done" if ok else "au_fail"),
+                                    reply_markup=au_menu_kb(lang))
+    if field == "cut":
+        m = re.match(r"^\s*([0-9:.]+)\s*[-–—]\s*([0-9:.]+)\s*$", msg.text or "")
+        a = _au_parse_time(m.group(1)) if m else None
+        b = _au_parse_time(m.group(2)) if m else None
+        if a is None or b is None or b <= a:
+            return await msg.reply_text(tx(lang, "au_badcut"), reply_markup=ForceReply(selective=True))
+        await session_save(f"au_{uid}", s)
+        st = await msg.reply_text(tx(lang, "au_working"))
+        data = await _au_fetch(ctx, s)
+        out = None
+        if data:
+            out = await asyncio.to_thread(_au_ffmpeg_sync, data, "", "mp3",
+                                          ["-ss", str(a), "-to", str(b), "-b:a", "192k"])
+        ok = bool(out) and await _au_send(ctx, chat_id, lang, s, out)
+        try:
+            await st.edit_text(tx(lang, "au_done" if ok else "au_fail"))
+        except TelegramError:
+            pass
+        return
+    value = clip(" ".join((msg.text or "").split()), 60)
+    if not value:
+        return await msg.reply_text(tx(lang, "aedit_empty"))
+    s[field] = value
+    await session_save(f"au_{uid}", s)
+    data = await _au_fetch(ctx, s)
+    out = await asyncio.to_thread(_au_ffmpeg_sync, data, "", "mp3", ["-b:a", "192k"]) if data else None
+    ok = bool(out) and await _au_send(ctx, chat_id, lang, s, out)
+    await msg.reply_text(tx(lang, "aedit_done", title=esc(s.get("title") or ""),
+                            perf=esc(s.get("performer") or "")) if ok else tx(lang, "au_fail"),
+                         reply_markup=au_menu_kb(lang))
+
+
+
 def _is_story_reply(msg) -> bool:
     """True when the user is replying to the bot's 'send the username' story prompt."""
     r = getattr(msg, "reply_to_message", None)
@@ -6870,9 +7271,18 @@ async def on_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await act_log(uid, msg, text, url)                   # the owner can review this in the panel (🕵️)
 
     if private:
+        _auf = _au_reply_field(msg)                      # audio-studio prompt? (same heads as aedit)
+        if _auf:
+            _aus = await session_get(f"au_{uid}")
+            if _aus and _aus.get("pending") == _auf:
+                return await au_on_reply(update, ctx, lang)
         fld = _aedit_field(msg)                          # answer to an "edit audio name" prompt
         if fld:
             return await handle_audio_edit(update, ctx, fld, text, lang)
+        if _is_cover_reply(msg) and _photo_file(msg):    # photo for the audio cover
+            return await handle_audio_cover(update, ctx, lang)
+        if msg.audio or msg.voice or (msg.document and (msg.document.mime_type or "").startswith("audio/")):
+            return await au_on_audio(update, ctx, lang)  # any audio → audio studio
 
     if private and _is_search_reply(msg):                # answer to the "search TikTok" prompt
         q = text.strip()
@@ -11884,12 +12294,10 @@ async def _cobalt_get(vid: str, h: int, audio: bool):
         log.info("cobalt %s status %s %s", base, st, str(j.get("error"))[:120])
         return None
 
-    for _round in range(2):                    # the relay fails most single tries — ask again
-        got = await asyncio.gather(*(one(b) for b in bases))
-        for g in got:
-            if g:
-                return g
-        await asyncio.sleep(1.5)
+    got = await asyncio.gather(*(one(b) for b in bases))   # one ask — more only earns a 429
+    for g in got:
+        if g:
+            return g
     return None
 
 
@@ -12375,7 +12783,8 @@ async def _yt_run(bot, uid: int, job: dict, started: float) -> None:
         return await _yt_api_run(bot, uid, job, started)
     res = await yt_resolve(vid, h, audio)
     if not res:
-        if int(job.get("retry") or 0) < 5:    # flaky relay — fresh invocation, try again
+        if int(job.get("retry") or 0) < 8:    # flaky relay — wait, then fresh invocation
+            await asyncio.sleep(20)
             job["retry"] = int(job.get("retry") or 0) + 1
             await db_put(f"ytjob/{uid}", job)
             return await _yt_handover(bot, uid, job)
