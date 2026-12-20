@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v37   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v38   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,10 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v38: NEW Instagram downloads — send an Instagram reel / post / TV link
+  and the bot fetches it through the same cobalt instances as YouTube (COBALT_API):
+  videos, single photos and whole carousels (picker) are sent back, sniffed by bytes.
+  Private accounts cannot be downloaded.
 What changed in v37: YouTube high quality — when COBALT_API is set the bot now asks cobalt
   FIRST (before the helper API and the local innertube/yt-dlp extractors, which YouTube
   bot-blocks from Vercel and which burned most of the 60 s budget, so 1080p always timed
@@ -6771,6 +6775,11 @@ async def on_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if private and not url and _photo_file(msg):         # a photo / image file → sticker
         return await process_photo_sticker(update, ctx, lang)
 
+    if private and not url:                              # v38: an Instagram link
+        ig = extract_ig(text)
+        if ig:
+            return await process_instagram(update, ctx, ig, lang)
+
     if private and not url:                              # v34: a YouTube link
         yt = extract_yt(text)
         if yt:
@@ -11479,6 +11488,8 @@ YT_L = {
         "yt_part_cap": "{title}\n📦 پارچە {k}/{n}",
         "yt_toolong": "⚠️ ئەم ڤیدیۆیە لە سنووری ڕێگەپێدراو ({mb} MB) درێژترە.",
         "b_yt_audio": "🎵 دەنگ", "yt_cont": "➡️ بەردەوامبوون",
+        "ig_bad": "❌ <b>نەتوانرا پۆستەکە بخوێنرێتەوە</b>\nلینکەکە بپشکنە (هەژماری تایبەت ناکرێت) و دووبارە هەوڵبدەرەوە.",
+        "ig_fail": "❌ <b>دابەزاندن سەرکەوتوو نەبوو</b>\nدوای چەند چرکەیەک دووبارە هەوڵبدەرەوە.",
     },
     "en": {
         "yt_off": "⚠️ YouTube downloads are turned off right now.",
@@ -11493,6 +11504,8 @@ YT_L = {
         "yt_part_cap": "{title}\n📦 Part {k}/{n}",
         "yt_toolong": "⚠️ This video is longer than the allowed limit ({mb} MB).",
         "b_yt_audio": "🎵 Audio", "yt_cont": "➡️ Continue",
+        "ig_bad": "❌ <b>Could not read this post</b>\nCheck the link (private accounts are not possible) and try again.",
+        "ig_fail": "❌ <b>Download failed</b>\nTry again in a few seconds.",
     },
     "ar": {
         "yt_off": "⚠️ تحميل يوتيوب متوقف حاليًا.",
@@ -11507,6 +11520,8 @@ YT_L = {
         "yt_part_cap": "{title}\n📦 الجزء {k}/{n}",
         "yt_toolong": "⚠️ هذا الفيديو أطول من الحد المسموح ({mb} MB).",
         "b_yt_audio": "🎵 صوت", "yt_cont": "➡️ متابعة",
+        "ig_bad": "❌ <b>تعذّرت قراءة هذا المنشور</b>\nتحقق من الرابط (الحسابات الخاصة غير مدعومة) وحاول مجددًا.",
+        "ig_fail": "❌ <b>فشل التحميل</b>\nحاول مجددًا بعد بضع ثوانٍ.",
     },
 }
 for _lg, _d in YT_L.items():
@@ -12014,6 +12029,113 @@ async def process_youtube(update: Update, ctx, vid: str, lang: str) -> None:
 
 
 # ── the download (direct, or in parts) ───────────────────────────────────────
+
+# ── Instagram (v38) ──────────────────────────────────────────────────────────
+_IG_RE = re.compile(
+    r"(?<![\w])(?:https?://)?(?:www\.)?instagram\.com/"
+    r"(?:[A-Za-z0-9_.]+/)?(?:reel|reels|p|tv)/([A-Za-z0-9_-]+)", re.I)
+
+
+def extract_ig(text: str) -> str | None:
+    m = _IG_RE.search(text or "")
+    return f"https://www.instagram.com/p/{m.group(1)}/" if m else None
+
+
+async def _ig_cobalt(url: str) -> list:
+    """Ask the cobalt instances for an Instagram post → [(media_url, type), ...]."""
+    bases, key = _cobalt_cfg()
+    body = {"url": url, "filenameStyle": "basic"}
+    hdr = {"Accept": "application/json", "Content-Type": "application/json", "User-Agent": YT_UA}
+    if key:
+        hdr["Authorization"] = f"Api-Key {key}"
+    for base in bases:
+        try:
+            r = await http().post(base + "/", json=body, headers=hdr, timeout=40)
+            j = r.json()
+        except Exception as e:                                             # noqa: BLE001
+            log.info("ig cobalt %s failed: %s", base, e)
+            continue
+        st = j.get("status")
+        if st in ("tunnel", "redirect") and j.get("url"):
+            return [(j["url"], "video")]
+        if st == "picker":
+            items = [(it["url"], it.get("type") or "photo")
+                     for it in (j.get("picker") or []) if it.get("url")]
+            if items:
+                return items
+        log.info("ig cobalt %s status %s %s", base, st, str(j.get("error"))[:120])
+    return []
+
+
+async def process_instagram(update: Update, ctx, url: str, lang: str) -> None:
+    msg, uid, chat_id = update.effective_message, update.effective_user.id, update.effective_chat.id
+    if not await gate_message(update, ctx, uid, lang):
+        return
+    if not await acquire_lock(uid):
+        return await msg.reply_text(tx(lang, "busy_msg"))
+    status = await msg.reply_text(tx(lang, "st_search", bar=bar(1)))
+    try:
+        items = await _ig_cobalt(url)
+        if not items:
+            return await safe_edit(status, tx(lang, "ig_bad"))
+        await safe_edit(status, tx(lang, "yt_working"))
+        cap = f"📸 <b>Instagram</b>\n{bot_tag()}"
+        sent = 0
+        photos = []
+        for i, (murl, _typ) in enumerate(items[:20]):
+            res = await download_bytes(murl, timeout=40)
+            if not res:
+                continue
+            data, ctype = res
+            kind = sniff_kind(data)
+            if kind == "video":
+                try:
+                    await ctx.bot.send_video(
+                        chat_id, InputFile(data, filename=f"instagram_{i + 1}.mp4"),
+                        caption=cap if sent == 0 and not photos else None,
+                        supports_streaming=True, **_UP)
+                except BadRequest:
+                    await ctx.bot.send_document(
+                        chat_id, InputFile(data, filename=f"instagram_{i + 1}.mp4"),
+                        caption=cap if sent == 0 and not photos else None, **_UP)
+                sent += 1
+            elif kind in ("jpg", "png", "webp", "heic"):
+                photos.append((data, ctype))
+            elif kind == "audio":
+                await ctx.bot.send_audio(
+                    chat_id, InputFile(data, filename=f"instagram_{i + 1}.{audio_ext_for(data, ctype)}"),
+                    caption=cap if sent == 0 and not photos else None, **_UP)
+                sent += 1
+        if photos:
+            m = {"key": "instagram", "creator": "Instagram", "title": "Instagram",
+                 "duration": 0, "views": 0, "likes": 0, "comments": 0, "shares": 0, "src": url}
+            if len(photos) == 1 and sent == 0:
+                data, ctype = photos[0]
+                kind = sniff_kind(data)
+                ext = kind if kind in ("jpg", "png", "webp", "heic") else "jpg"
+                if len(data) <= TG_PHOTO_MAX and ext != "heic":
+                    await ctx.bot.send_photo(chat_id, InputFile(data, filename=f"instagram.{ext}"),
+                                             caption=cap, **_UP)
+                else:
+                    await ctx.bot.send_document(chat_id, InputFile(data, filename=f"instagram.{ext}"),
+                                                caption=cap, **_UP)
+                sent += 1
+            else:
+                sent += await send_photo_album(ctx, chat_id, m, photos)
+        if not sent:
+            return await safe_edit(status, tx(lang, "ig_fail"))
+        await count_download(uid, ctx)
+        try:
+            await status.delete()
+        except TelegramError:
+            pass
+    except Exception as e:                                                 # noqa: BLE001
+        await report_error(ctx, e, "process_instagram")
+        await safe_edit(status, tx(lang, "ig_fail"))
+    finally:
+        await release_lock(uid)
+
+
 async def yt_callback(cb: CB, data: str) -> None:
     started = time.monotonic()
     uid, lang = cb.uid, cb.lang
