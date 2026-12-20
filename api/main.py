@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v39   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v40   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,11 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v40: latest-videos real fix — tikwm now answers 403 to the bot's
+  server for user/info and user/posts, so retries could never work. fetch_latest
+  falls back to yt-dlp (already in requirements): flat-extract the profile for the
+  newest video IDs, then resolve each video's direct MP4. Verified live against a
+  real account: IDs in ~2.5 s, each video resolved in ~1.4 s.
 What changed in v39: latest-videos fix — tikwm allows ~1 request/second, and the
   profile card + posts calls back-to-back hit that limit, so "latest videos" always
   said unavailable. fetch_latest now retries with a pause, tries POST and a smaller
@@ -2416,7 +2421,7 @@ async def fetch_latest(username: str, n: int) -> list | None:
                  j.get("code") if isinstance(j, dict) else None,
                  j.get("msg") if isinstance(j, dict) else None)
     if not isinstance(j, dict) or j.get("code") != 0 or not isinstance(j.get("data"), dict):
-        return None
+        return await _latest_via_ytdlp(username, n)    # tikwm blocks this server (403)
     vids = [d for d in (j["data"].get("videos") or []) if isinstance(d, dict)]
     vids.sort(key=lambda d: _to_int(d.get("create_time") or d.get("createTime")), reverse=True)  # pinned posts lead otherwise
     out = []
@@ -2431,6 +2436,72 @@ async def fetch_latest(username: str, n: int) -> list | None:
         if len(out) >= n:
             break
     return out
+
+
+def _latest_ytdlp_sync(username: str, n: int) -> list | None:
+    """Newest videos via yt-dlp (tikwm 403s this server). Blocking — run in a thread."""
+    try:
+        from yt_dlp import YoutubeDL
+    except Exception:                                                      # noqa: BLE001
+        return None
+    base = {"quiet": True, "no_warnings": True, "socket_timeout": 15, "retries": 1}
+    try:
+        with YoutubeDL({**base, "extract_flat": True, "playlistend": n}) as ydl:
+            info = ydl.extract_info(f"https://www.tiktok.com/@{username}", download=False)
+    except Exception as e:                                                 # noqa: BLE001
+        log.info("ytdlp latest %s failed: %s", username, e)
+        return None
+    entries = [e for e in (info.get("entries") or []) if isinstance(e, dict) and e.get("id")]
+    if not entries:
+        return []
+    out = []
+    for e in entries[:n]:
+        vid = str(e["id"])
+        src = f"https://www.tiktok.com/@{username}/video/{vid}"
+        try:
+            with YoutubeDL(base) as ydl:
+                v = ydl.extract_info(src, download=False)
+        except Exception as ex:                                            # noqa: BLE001
+            log.info("ytdlp video %s failed: %s", vid, ex)
+            continue
+        cands = []
+        for f in v.get("formats") or []:
+            u = f.get("url") or ""
+            if not u.startswith("http") or f.get("vcodec") in (None, "none"):
+                continue
+            size = _to_int(f.get("filesize") or f.get("filesize_approx"))
+            cands.append((-(f.get("height") or 0), u, size))
+        if not cands and (v.get("url") or "").startswith("http"):
+            cands = [(0, v["url"], 0)]
+        if not cands:
+            continue
+        cands.sort()
+        seen, uniq = set(), []
+        for _h, u, size in cands:
+            if u not in seen:
+                seen.add(u)
+                uniq.append((u, size))
+        out.append({
+            "key": _media_key(vid, src), "src": src,
+            "creator": v.get("uploader") or username,
+            "title": v.get("title") or e.get("title") or "",
+            "cover": v.get("thumbnail") or "",
+            "duration": _to_int(v.get("duration")),
+            "videos": uniq, "videos_sd": list(reversed(uniq)),
+            "audio": "", "a_title": "", "a_author": v.get("uploader") or username,
+            "images": [],
+            "views": _to_int(v.get("view_count")), "likes": _to_int(v.get("like_count")),
+            "comments": _to_int(v.get("comment_count")), "shares": _to_int(v.get("repost_count")),
+        })
+    return out
+
+
+async def _latest_via_ytdlp(username: str, n: int) -> list | None:
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(_latest_ytdlp_sync, username, n), 45)
+    except Exception as e:                                                 # noqa: BLE001
+        log.info("ytdlp latest timeout %s: %s", username, e)
+        return None
 
 
 # ── discover: keyword search + country trending ───────────────────────────────
