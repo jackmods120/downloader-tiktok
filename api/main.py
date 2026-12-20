@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v49   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v50   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,11 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v50: audio-studio guaranteed delivery — edit_message_media kept
+  failing with "media not found" for every studio op (logs 2026-12-21 00:38, all
+  10 features). Like the edit-names flow, the studio now falls back to sending the
+  edited audio as the single studio message and deleting the old one, so the
+  result always arrives and the chat still holds ONE message.
 What changed in v49: cover edit fix — passing a thumbnail file inside
   edit_message_media still failed with "media not found" (logs 2026-12-21 00:32).
   The cover is already embedded in the MP3 (APIC), which is what Telegram shows,
@@ -7164,14 +7169,27 @@ async def _au_send(ctx, chat_id: int, lang: str, s: dict, data: bytes, voice: bo
             media = InputMediaAudio(InputFile(data, filename=f"{safe_name(title, 'audio')}.mp3"),
                                     caption=cap, parse_mode=ParseMode.HTML, title=title,
                                     performer=perf or None)
-        if s.get("mid"):
+        try:
+            if not s.get("mid"):
+                raise TelegramError("no studio message")
             await ctx.bot.edit_message_media(chat_id=int(s.get("chat") or chat_id),
                                              message_id=int(s["mid"]), media=media,
                                              reply_markup=au_menu_kb(lang), **_UP)
-        else:
-            await ctx.bot.send_audio(chat_id, InputFile(data, filename=f"{safe_name(title, 'audio')}.mp3"),
-                                     title=title, performer=perf or None, caption=cap,
-                                     reply_markup=au_menu_kb(lang), **_UP)
+        except TelegramError as e:                       # edit refused → replace the one message
+            log.info("au edit failed (%s) -> replacing", e)
+            sent = await ctx.bot.send_audio(chat_id, InputFile(data, filename=f"{safe_name(title, 'audio')}.mp3"),
+                                            title=title, performer=perf or None, caption=cap,
+                                            reply_markup=au_menu_kb(lang), **_UP)
+            if s.get("mid"):
+                try:
+                    await ctx.bot.delete_message(int(s.get("chat") or chat_id), int(s["mid"]))
+                except TelegramError:
+                    pass
+            s["mid"], s["chat"] = sent.message_id, chat_id
+            if sent.audio:
+                s["file_id"] = sent.audio.file_id
+            if s.get("uid"):
+                await session_save(f"au_{s['uid']}", s)
         return True
     except TelegramError as e:
         log.info("au send failed: %s", e)
