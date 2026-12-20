@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v48   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v49   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,10 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v49: cover edit fix — passing a thumbnail file inside
+  edit_message_media still failed with "media not found" (logs 2026-12-21 00:32).
+  The cover is already embedded in the MP3 (APIC), which is what Telegram shows,
+  so the separate thumbnail attachment is dropped from the studio edit.
 What changed in v48: audio-studio edit fix — every op failed with Telegram
   "Can't parse inputmedia: media not found" (runtime logs 2026-12-21 00:28)
   because thumbnail=None was passed explicitly in InputMediaAudio. The thumbnail
@@ -7157,10 +7161,9 @@ async def _au_send(ctx, chat_id: int, lang: str, s: dict, data: bytes, voice: bo
             return True
         else:
             data = tag_mp3(data, title, perf or "TikTok", cover)
-            kw = {"thumbnail": InputFile(cover, filename="cover.jpg")} if cover else {}
             media = InputMediaAudio(InputFile(data, filename=f"{safe_name(title, 'audio')}.mp3"),
                                     caption=cap, parse_mode=ParseMode.HTML, title=title,
-                                    performer=perf or None, **kw)
+                                    performer=perf or None)
         if s.get("mid"):
             await ctx.bot.edit_message_media(chat_id=int(s.get("chat") or chat_id),
                                              message_id=int(s["mid"]), media=media,
