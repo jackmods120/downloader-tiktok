@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v45   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v47   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,15 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v47: voice conversion fix — Telegram cannot edit an audio
+  message into a voice message, so the result arrived broken (00:00). Converting
+  to voice now sends the voice message with the studio menu and deletes the old
+  one (still one message), and ffmpeg drops any video stream for the ogg.
+What changed in v46: one message only + VIP gate — audio-studio edits now happen
+  IN PLACE on the bot's single audio message (no working/done extra messages, the
+  user's original and prompt replies are deleted), same for the edit-names done
+  notes. Normal users get ONE audio edit total; after that only VIP (paid) users
+  can keep editing, unlimited (users/<uid>/au_edits counter, is_vip check).
 What changed in v45: cover fix — Telegram's playlist reads the picture embedded
   INSIDE the file, and TikTok audio is usually m4a, where tag_mp3 cannot embed.
   Setting a cover now converts the audio to MP3 first (ffmpeg) so the APIC cover
@@ -594,6 +603,7 @@ L["ku"] = {
     "au_fail": "❌ نەتوانرا دەستکاری بکرێت. دووبارە هەوڵبدەرەوە.",
     "au_expired": "⌛ کاتەکە بەسەرچوو. دەنگەکە دووبارە بنێرەوە.",
     "au_badcut": "⚠️ کاتەکە ڕاست بنووسە، وەک: <code>0:10-0:40</code>",
+    "au_vip_only": "💎 دەستکاری دەنگ بۆ بەکارهێنەری ئاسایی تەنیا <b>یەک جارە</b>.\nبۆ دەستکاری بێ سنوور <b>VIP</b> بکڕە 👇",
     # ── discover (search + trending) ──────────────────────────────────────────
     "b_disc_kurd": "🏔 ڤیدیۆی کوردی",
     "disc_kurd_title": "🏔 <b>ڤیدیۆی کوردی</b>\n\nبابەتێک هەڵبژێرە و باشترین ڤیدیۆکانی کوردستانت بۆ دێنم:",
@@ -988,6 +998,7 @@ L["en"] = {
     "au_fail": "❌ Couldn't edit it. Try again.",
     "au_expired": "⌛ Expired. Send the audio again.",
     "au_badcut": "⚠️ Type the times like: <code>0:10-0:40</code>",
+    "au_vip_only": "💎 Audio editing is <b>one time only</b> for free users.\nBuy <b>VIP</b> for unlimited editing 👇",
     # ── discover (search + trending) ──────────────────────────────────────────
     "b_disc_kurd": "🏔 Kurdish videos",
     "disc_kurd_title": "🏔 <b>Kurdish videos</b>\n\nPick a topic and I will bring you the best videos from Kurdistan:",
@@ -1379,6 +1390,7 @@ L["ar"] = {
     "au_fail": "❌ تعذّر التعديل. حاول مجدداً.",
     "au_expired": "⌛ انتهت الصلاحية. أرسل الصوت مجدداً.",
     "au_badcut": "⚠️ اكتب الوقت مثل: <code>0:10-0:40</code>",
+    "au_vip_only": "💎 تعديل الصوت للمستخدم العادي <b>مرة واحدة فقط</b>.\nاشترِ <b>VIP</b> للتعديل بلا حدود 👇",
     # ── discover (search + trending) ──────────────────────────────────────────
     "b_disc_kurd": "🏔 فيديوهات كردية",
     "disc_kurd_title": "🏔 <b>فيديوهات كردية</b>\n\nاختر موضوعاً وسأحضر لك أفضل الفيديوهات من كوردستان:",
@@ -6914,8 +6926,6 @@ async def handle_audio_edit(update: Update, ctx, field: str, text: str, lang: st
             log.info("audio edit: re-send failed: %s", e2)
             return await msg.reply_text(tx(lang, "aedit_fail"))
 
-    await ctx.bot.send_message(chat_id, tx(lang, "aedit_done", title=esc(title), perf=esc(perf)),
-                               reply_parameters=ReplyParameters(message_id=mid, allow_sending_without_reply=True))
     for m_id in (msg.message_id, getattr(msg.reply_to_message, "message_id", None)):   # tidy the chat
         if m_id:
             try:
@@ -6997,8 +7007,6 @@ async def handle_audio_cover(update: Update, ctx, lang: str) -> None:
                 pass
         except TelegramError:
             return await msg.reply_text(tx(lang, "aedit_fail"))
-    await ctx.bot.send_message(chat_id, tx(lang, "aedit_cover_done"),
-                               reply_parameters=ReplyParameters(message_id=mid, allow_sending_without_reply=True))
     for m_id in (msg.message_id, getattr(msg.reply_to_message, "message_id", None)):
         if m_id:
             try:
@@ -7041,9 +7049,24 @@ async def au_on_audio(update: Update, ctx, lang: str) -> None:
     a = msg.audio or msg.voice or msg.document
     title = clip(getattr(a, "title", "") or getattr(a, "file_name", "") or "audio", 60)
     perf = clip(getattr(a, "performer", "") or "", 60)
+    cap = tx(lang, "austudio_menu", title=esc(title))
+    try:
+        if msg.voice:
+            sent = await ctx.bot.send_voice(msg.chat_id, a.file_id, caption=cap,
+                                            reply_markup=au_menu_kb(lang), **_UP)
+        else:
+            sent = await ctx.bot.send_audio(msg.chat_id, a.file_id, title=title,
+                                            performer=perf or None, caption=cap,
+                                            reply_markup=au_menu_kb(lang), **_UP)
+    except TelegramError:
+        return await msg.reply_text(tx(lang, "au_fail"))
     await session_save(f"au_{uid}", {"file_id": a.file_id, "title": title, "performer": perf,
-                                     "dur": getattr(a, "duration", 0) or 0, "cover_fid": ""})
-    await msg.reply_text(tx(lang, "austudio_menu", title=esc(title)), reply_markup=au_menu_kb(lang))
+                                     "dur": getattr(a, "duration", 0) or 0, "cover_fid": "",
+                                     "chat": msg.chat_id, "mid": sent.message_id, "uid": uid})
+    try:
+        await msg.delete()                               # one message only
+    except TelegramError:
+        pass
 
 
 def _au_reply_field(msg) -> str | None:
@@ -7089,7 +7112,21 @@ def _au_ffmpeg_sync(data: bytes, filt: str, ext: str, extra: list | None = None)
             return None
 
 
+async def _au_allowed(uid: int) -> bool:
+    """Free users: ONE audio edit total. VIP: unlimited."""
+    if is_vip(uid):
+        return True
+    n = await db_get(f"users/{uid}/au_edits")
+    return not (isinstance(n, (int, float)) and n >= 1)
+
+
+async def _au_count(uid: int) -> None:
+    if not is_vip(uid):
+        await db_incr(f"users/{uid}/au_edits")
+
+
 async def _au_send(ctx, chat_id: int, lang: str, s: dict, data: bytes, voice: bool = False) -> bool:
+    """Edit the ONE studio message in place — never a second message."""
     title, perf = s.get("title") or "audio", s.get("performer") or ""
     cover = None
     if s.get("cover_fid"):
@@ -7098,16 +7135,36 @@ async def _au_send(ctx, chat_id: int, lang: str, s: dict, data: bytes, voice: bo
             cover = _cover_jpeg(bytes(await f.download_as_bytearray()))
         except Exception:                                                    # noqa: BLE001
             cover = None
+    cap = tx(lang, "austudio_menu", title=esc(title))
     try:
-        if voice:
-            await ctx.bot.send_voice(chat_id, InputFile(data, filename="voice.ogg"),
-                                     reply_markup=au_menu_kb(lang), **_UP)
+        if voice:                                    # audio msg cannot become voice by editing
+            sent = await ctx.bot.send_voice(chat_id, InputFile(data, filename="voice.ogg"),
+                                            caption=cap, reply_markup=au_menu_kb(lang), **_UP)
+            if s.get("mid"):
+                try:
+                    await ctx.bot.delete_message(int(s.get("chat") or chat_id), int(s["mid"]))
+                except TelegramError:
+                    pass
+            s["mid"], s["chat"] = sent.message_id, chat_id
+            if sent.voice:
+                s["file_id"] = sent.voice.file_id
+            if s.get("uid"):
+                await session_save(f"au_{s['uid']}", s)
+            return True
         else:
             data = tag_mp3(data, title, perf or "TikTok", cover)
+            media = InputMediaAudio(InputFile(data, filename=f"{safe_name(title, 'audio')}.mp3"),
+                                    caption=cap, parse_mode=ParseMode.HTML, title=title,
+                                    performer=perf or None,
+                                    thumbnail=InputFile(cover, filename="cover.jpg") if cover else None)
+        if s.get("mid"):
+            await ctx.bot.edit_message_media(chat_id=int(s.get("chat") or chat_id),
+                                             message_id=int(s["mid"]), media=media,
+                                             reply_markup=au_menu_kb(lang), **_UP)
+        else:
             await ctx.bot.send_audio(chat_id, InputFile(data, filename=f"{safe_name(title, 'audio')}.mp3"),
-                                     title=title, performer=perf or None, caption=f"🎵 {bot_tag()}",
-                                     thumbnail=InputFile(cover, filename="cover.jpg") if cover else None,
-                                     reply_markup=audio_kb(lang), **_UP)
+                                     title=title, performer=perf or None, caption=cap,
+                                     reply_markup=au_menu_kb(lang), **_UP)
         return True
     except TelegramError as e:
         log.info("au send failed: %s", e)
@@ -7117,16 +7174,18 @@ async def _au_send(ctx, chat_id: int, lang: str, s: dict, data: bytes, voice: bo
 async def _au_op(cb, s: dict, filt: str, ext: str = "mp3", extra: list | None = None,
                  voice: bool = False) -> None:
     lang, uid = cb.lang, cb.uid
-    st = await cb.q.message.reply_text(cb.t("au_working"))
+    if not await _au_allowed(uid):
+        return await cb.q.message.reply_text(cb.t("au_vip_only"),
+                                             reply_markup=Kb([[Btn(tx(lang, "b_vip"), callback_data="show_vip")]]))
     data = await _au_fetch(cb.ctx, s)
     out = None
     if data:
         out = await asyncio.to_thread(_au_ffmpeg_sync, data, filt, ext, extra)
     ok = bool(out) and await _au_send(cb.ctx, cb.q.message.chat_id, lang, s, out, voice)
-    try:
-        await st.edit_text(cb.t("au_done" if ok else "au_fail"))
-    except TelegramError:
-        pass
+    if ok:
+        await _au_count(uid)
+    else:
+        await cb.answer(cb.t("au_fail"), True)
 
 
 async def au_callback(cb, data: str) -> None:
@@ -7176,7 +7235,7 @@ async def au_callback(cb, data: str) -> None:
     if data == "au_mp3":
         return await _au_op(cb, s, "", extra=["-b:a", "192k"])
     if data == "au_voice":
-        return await _au_op(cb, s, "", ext="ogg", extra=["-c:a", "libopus", "-b:a", "64k"], voice=True)
+        return await _au_op(cb, s, "", ext="ogg", extra=["-vn", "-c:a", "libopus", "-b:a", "64k", "-ar", "48000"], voice=True)
 
 
 def _au_parse_time(t: str) -> float | None:
@@ -7201,8 +7260,12 @@ async def au_on_reply(update: Update, ctx, lang: str) -> None:
     field = _au_reply_field(msg)
     if not s or not s.get("file_id") or s.get("pending") != field:
         return await msg.reply_text(tx(lang, "au_expired"))
+    if not await _au_allowed(uid):
+        return await msg.reply_text(tx(lang, "au_vip_only"),
+                                    reply_markup=Kb([[Btn(tx(lang, "b_vip"), callback_data="show_vip")]]))
     s["pending"] = ""
     chat_id = msg.chat_id
+    ok = False
     if field == "cover":
         pf = _photo_file(msg)
         if not pf:
@@ -7212,39 +7275,38 @@ async def au_on_reply(update: Update, ctx, lang: str) -> None:
         data = await _au_fetch(ctx, s)
         out = await asyncio.to_thread(_au_ffmpeg_sync, data, "", "mp3", ["-b:a", "192k"]) if data else None
         ok = bool(out) and await _au_send(ctx, chat_id, lang, s, out)
-        return await msg.reply_text(tx(lang, "aedit_cover_done" if ok else "au_fail"),
-                                    reply_markup=au_menu_kb(lang))
-    if field == "cut":
+    elif field == "cut":
         m = re.match(r"^\s*([0-9:.]+)\s*[-–—]\s*([0-9:.]+)\s*$", msg.text or "")
         a = _au_parse_time(m.group(1)) if m else None
         b = _au_parse_time(m.group(2)) if m else None
         if a is None or b is None or b <= a:
             return await msg.reply_text(tx(lang, "au_badcut"), reply_markup=ForceReply(selective=True))
         await session_save(f"au_{uid}", s)
-        st = await msg.reply_text(tx(lang, "au_working"))
         data = await _au_fetch(ctx, s)
         out = None
         if data:
             out = await asyncio.to_thread(_au_ffmpeg_sync, data, "", "mp3",
                                           ["-ss", str(a), "-to", str(b), "-b:a", "192k"])
         ok = bool(out) and await _au_send(ctx, chat_id, lang, s, out)
-        try:
-            await st.edit_text(tx(lang, "au_done" if ok else "au_fail"))
-        except TelegramError:
-            pass
-        return
-    value = clip(" ".join((msg.text or "").split()), 60)
-    if not value:
-        return await msg.reply_text(tx(lang, "aedit_empty"))
-    s[field] = value
-    await session_save(f"au_{uid}", s)
-    data = await _au_fetch(ctx, s)
-    out = await asyncio.to_thread(_au_ffmpeg_sync, data, "", "mp3", ["-b:a", "192k"]) if data else None
-    ok = bool(out) and await _au_send(ctx, chat_id, lang, s, out)
-    await msg.reply_text(tx(lang, "aedit_done", title=esc(s.get("title") or ""),
-                            perf=esc(s.get("performer") or "")) if ok else tx(lang, "au_fail"),
-                         reply_markup=au_menu_kb(lang))
-
+    else:
+        value = clip(" ".join((msg.text or "").split()), 60)
+        if not value:
+            return await msg.reply_text(tx(lang, "aedit_empty"))
+        s[field] = value
+        await session_save(f"au_{uid}", s)
+        data = await _au_fetch(ctx, s)
+        out = await asyncio.to_thread(_au_ffmpeg_sync, data, "", "mp3", ["-b:a", "192k"]) if data else None
+        ok = bool(out) and await _au_send(ctx, chat_id, lang, s, out)
+    if ok:
+        await _au_count(uid)
+    for m_id in (msg.message_id, getattr(msg.reply_to_message, "message_id", None)):
+        if m_id:
+            try:
+                await ctx.bot.delete_message(chat_id, m_id)   # one message only
+            except TelegramError:
+                pass
+    if not ok:
+        await msg.reply_text(tx(lang, "au_fail"))
 
 
 def _is_story_reply(msg) -> bool:
