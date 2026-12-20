@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v36   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v37   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,11 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v37: YouTube high quality — when COBALT_API is set the bot now asks cobalt
+  FIRST (before the helper API and the local innertube/yt-dlp extractors, which YouTube
+  bot-blocks from Vercel and which burned most of the 60 s budget, so 1080p always timed
+  out). COBALT_API may hold several comma-separated instances, tried in order, with a
+  40 s timeout each (a tunnel can take ~25 s to open).
 What changed in v36: YouTube fix — the bot called the helper API at /info /prepare /status /part,
   but the API server serves them under /api/... and needs the X-Key. Every call got the API's
   front-page JSON back, so no formats were found and YouTube always failed. Paths fixed to
@@ -11700,14 +11705,15 @@ async def _yt_extract(vid: str):
 
 
 def _cobalt_cfg() -> tuple:
-    base = (str(CFG.get("cobalt_api") or "") or os.environ.get("COBALT_API", "")).strip().rstrip("/")
+    raw = (str(CFG.get("cobalt_api") or "") or os.environ.get("COBALT_API", "")).strip()
+    bases = [b.strip().rstrip("/") for b in raw.split(",") if b.strip()]
     key = os.environ.get("COBALT_KEY", "").strip() or str(CFG.get("cobalt_key") or "")
-    return base, key
+    return bases, key
 
 
 async def _cobalt_get(vid: str, h: int, audio: bool):
-    base, key = _cobalt_cfg()
-    if not base:
+    bases, key = _cobalt_cfg()
+    if not bases:
         return None
     body = {"url": yt_url(vid), "videoQuality": str(h), "youtubeVideoCodec": "h264", "filenameStyle": "basic"}
     if audio:
@@ -11715,20 +11721,21 @@ async def _cobalt_get(vid: str, h: int, audio: bool):
     hdr = {"Accept": "application/json", "Content-Type": "application/json", "User-Agent": YT_UA}
     if key:
         hdr["Authorization"] = f"Api-Key {key}"
-    try:
-        r = await http().post(base + "/", json=body, headers=hdr, timeout=25)
-        j = r.json()
-    except Exception as e:                                                 # noqa: BLE001
-        log.info("cobalt failed: %s", e)
-        return None
-    st = j.get("status")
-    if st in ("tunnel", "redirect") and j.get("url"):
-        return {"v": j["url"], "a": None, "size": 0}
-    if st == "picker":
-        for it in j.get("picker") or []:
-            if it.get("url") and it.get("type", "video") == "video":
-                return {"v": it["url"], "a": None, "size": 0}
-    log.info("cobalt status %s %s", st, str(j.get("error"))[:120])
+    for base in bases:
+        try:
+            r = await http().post(base + "/", json=body, headers=hdr, timeout=40)
+            j = r.json()
+        except Exception as e:                                             # noqa: BLE001
+            log.info("cobalt %s failed: %s", base, e)
+            continue
+        st = j.get("status")
+        if st in ("tunnel", "redirect") and j.get("url"):
+            return {"v": j["url"], "a": None, "size": 0}
+        if st == "picker":
+            for it in j.get("picker") or []:
+                if it.get("url") and it.get("type", "video") == "video":
+                    return {"v": it["url"], "a": None, "size": 0}
+        log.info("cobalt %s status %s %s", base, st, str(j.get("error"))[:120])
     return None
 
 
@@ -11772,11 +11779,15 @@ async def yt_info(vid: str) -> dict | None:
     info = {"title": "", "by": "", "dur": 0, "fmts": {}, "thumb": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg", "audio": 0}
     mode = str(CFG.get("yt_api", "auto"))
     ok = False
-    a = await _api_info(vid)
+    if mode in ("auto", "cobalt") and _cobalt_cfg()[0]:
+        ok = True
+        info["fmts"] = {h: 0 for h in YT_QUAL[:5]}
+        info["audio"] = 1
+    a = None if ok else await _api_info(vid)
     if a and a["fmts"]:
         a["thumb"] = info["thumb"]
         return a
-    if mode != "cobalt":
+    if not ok and mode != "cobalt":
         x = await _yt_extract(vid)
         if x and (x["fmts"] or x["audio"]):
             info.update(title=x["title"], by=x["by"], dur=x["dur"], audio=(x["audio"] or {}).get("size", 0) or 1)
@@ -11806,6 +11817,11 @@ async def yt_resolve(vid: str, h: int, audio: bool = False) -> dict | None:
     """Fresh direct link(s) — links are tied to the requesting IP, so they are always made right before use.
     → {"v": url, "a": url|None, "size": int, "dur": int, "h": int}"""
     mode = str(CFG.get("yt_api", "auto"))
+    if mode in ("auto", "cobalt") and _cobalt_cfg()[0]:
+        r = await _cobalt_get(vid, h, audio)
+        if r:
+            r.update(dur=0, h=0 if audio else h, hdr={})
+            return r
     if mode != "cobalt":
         x = await _yt_extract(vid)
         if x:
@@ -12030,7 +12046,7 @@ async def yt_callback(cb: CB, data: str) -> None:
             title = cap[0].replace("▶️ ", "").strip() if cap else ""
             by = cap[1].replace("👤", "").split("·")[0].strip() if len(cap) > 1 else ""
         st = await cb.ctx.bot.send_message(chat_id, tx(lang, "yt_working"), parse_mode=ParseMode.HTML)
-        if _api_cfg()[0] and await _api_info(vid):                           # ── your own helper server does everything (only when it answers)
+        if not _cobalt_cfg()[0] and _api_cfg()[0] and await _api_info(vid):  # ── helper server (only when no cobalt and it answers)
             job = {"api": True, "vid": vid, "h": h or 720, "audio": audio, "t": 0.0, "k": 0, "dur": 0, "n": 1, "chat": chat_id,
                    "lang": lang, "mid": st.message_id, "title": title, "by": by, "hops": 0, "ready": False, "ts": int(time.time())}
             await db_put(f"ytjob/{uid}", job)
