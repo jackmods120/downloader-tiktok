@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v44   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v45   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,10 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v45: cover fix — Telegram's playlist reads the picture embedded
+  INSIDE the file, and TikTok audio is usually m4a, where tag_mp3 cannot embed.
+  Setting a cover now converts the audio to MP3 first (ffmpeg) so the APIC cover
+  is really inside the file; verified from Yusuf's playlist screenshot 2026-12-21.
 What changed in v44: audio cover + audio studio — the edit-names menu under an
   audio now also changes the cover picture (send a photo; it is embedded as ID3
   APIC and set as the Telegram thumbnail), and a new main-menu section
@@ -6965,6 +6969,10 @@ async def handle_audio_cover(update: Update, ctx, lang: str) -> None:
     if not cover:
         return await msg.reply_text(tx(lang, "aedit_fail"))
     title, perf = s.get("title") or "TikTok", s.get("performer") or "TikTok"
+    if not (data[:3] == b"ID3" or (len(data) > 2 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0)):
+        conv = await asyncio.to_thread(_au_ffmpeg_sync, data, "", "mp3", ["-b:a", "192k"])
+        if conv:
+            data = conv                              # MP3 so the cover embeds inside the file
     data = tag_mp3(data, title, perf, cover)
     is_m4a = data[4:8] == b"ftyp"
     fn = f"{safe_name(title, 'audio')}.{'m4a' if is_m4a else 'mp3'}"
