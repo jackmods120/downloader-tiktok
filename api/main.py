@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v41   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v42   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,13 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v42: YouTube retry — the cobalt relay now fails most single tries
+  (relay.all_instances_failed / youtube.login, verified live 2026-12-20 evening:
+  1 of 3 tries opened a tunnel, 37 s), so one tap = one try kept failing even for a
+  25 s / 10 MB video. _cobalt_get now asks all instances in parallel, 2 rounds; if
+  resolving still fails, yt_callback hands the job to a fresh invocation and retries
+  up to 5 times instead of answering yt_fail at once; _yt_run also sends the whole
+  file straight when it fits, instead of always cutting parts.
 What changed in v41: latest-videos send fix — the list now arrives (9 videos found)
   but TikTok's CDN answers 403 to plain downloads of yt-dlp's URLs (cookies needed),
   so every send failed. _send_latest_item now falls back to downloading the video
@@ -11859,13 +11866,14 @@ async def _cobalt_get(vid: str, h: int, audio: bool):
     hdr = {"Accept": "application/json", "Content-Type": "application/json", "User-Agent": YT_UA}
     if key:
         hdr["Authorization"] = f"Api-Key {key}"
-    for base in bases:
+
+    async def one(base):
         try:
-            r = await http().post(base + "/", json=body, headers=hdr, timeout=40)
+            r = await http().post(base + "/", json=body, headers=hdr, timeout=38)
             j = r.json()
         except Exception as e:                                             # noqa: BLE001
             log.info("cobalt %s failed: %s", base, e)
-            continue
+            return None
         st = j.get("status")
         if st in ("tunnel", "redirect") and j.get("url"):
             return {"v": j["url"], "a": None, "size": 0}
@@ -11874,6 +11882,14 @@ async def _cobalt_get(vid: str, h: int, audio: bool):
                 if it.get("url") and it.get("type", "video") == "video":
                     return {"v": it["url"], "a": None, "size": 0}
         log.info("cobalt %s status %s %s", base, st, str(j.get("error"))[:120])
+        return None
+
+    for _round in range(2):                    # the relay fails most single tries — ask again
+        got = await asyncio.gather(*(one(b) for b in bases))
+        for g in got:
+            if g:
+                return g
+        await asyncio.sleep(1.5)
     return None
 
 
@@ -12297,10 +12313,12 @@ async def yt_callback(cb: CB, data: str) -> None:
             await db_put(f"ytjob/{uid}", job)
             return await _yt_run(cb.ctx.bot, uid, job, started)
         res = await yt_resolve(vid, h or 720, audio)
-        if not res:
-            why = "\n".join(_YT_ERR.get(vid, [])[-6:])
-            await safe_edit(st, tx(lang, "yt_fail") + (("\n\n<code>" + esc(clip(why, 600)) + "</code>") if why and (is_admin(uid) or is_owner(uid)) else ""))
-            return await release_lock(uid)
+        if not res:                            # cobalt relay is flaky — retry in fresh invocations
+            job = {"vid": vid, "h": h or 720, "audio": audio, "t": 0.0, "d": 0.0, "k": 0, "dur": dur,
+                   "chat": chat_id, "lang": lang, "mid": st.message_id, "title": title, "by": by,
+                   "n": 1, "hops": 0, "retry": 1, "ts": int(time.time())}
+            await db_put(f"ytjob/{uid}", job)
+            return await _yt_handover(cb.ctx.bot, uid, job)
         size = res.get("size") or await _yt_size(res["v"], res.get("hdr"))
         dur = res.get("dur") or dur
         two = bool(res.get("a"))
@@ -12357,8 +12375,37 @@ async def _yt_run(bot, uid: int, job: dict, started: float) -> None:
         return await _yt_api_run(bot, uid, job, started)
     res = await yt_resolve(vid, h, audio)
     if not res:
-        await _yt_end(bot, uid, job, ok=False)
+        if int(job.get("retry") or 0) < 5:    # flaky relay — fresh invocation, try again
+            job["retry"] = int(job.get("retry") or 0) + 1
+            await db_put(f"ytjob/{uid}", job)
+            return await _yt_handover(bot, uid, job)
+        why = "\n".join(_YT_ERR.get(vid, [])[-6:])
+        await _yt_end(bot, uid, job, ok=False, why=why)
         return
+    if job["t"] == 0 and not res.get("a"):     # whole file straight when it fits
+        size = res.get("size") or await _yt_size(res["v"], res.get("hdr"))
+        if size and size <= TG_MAX_BYTES and deadline_left(started) > 14:
+            blob = await _yt_dl(res["v"], size, min(40.0, deadline_left(started) - 10), res.get("hdr"))
+            if blob:
+                cap = _yt_cap(job["title"], job["by"],
+                              f"\n🎞 {h}p · {_fmt_mb(len(blob))}" if not audio else f"\n🎵 {_fmt_mb(len(blob))}")
+                await chat_action(ctx, chat_id, ChatAction.UPLOAD_VIDEO)
+                await _yt_send(bot, chat_id, blob,
+                               safe_name(job["title"] or vid, "youtube") + (".m4a" if audio else ".mp4"),
+                               cap, audio, int(job.get("dur") or 0))
+                job["k"] = 1
+                await _yt_end(bot, uid, job, ok=True)
+                return
+    if not job.get("dur"):
+        job["dur"] = await _yt_duration(res["v"], (res.get("hdr") or {}).get("User-Agent") or YT_UA)
+        if not job["dur"]:
+            await _yt_end(bot, uid, job, ok=False)
+            return
+    if not job.get("d"):
+        size = res.get("size") or int(job["dur"] * {1080: 4.5, 720: 2.4, 480: 1.1, 360: 0.7,
+                                                    240: 0.4, 144: 0.2, 0: 0.13}.get(h, 1.0) * 125_000)
+        job["d"] = min(max(20.0, job["dur"] * (YT_PART_BYTES * 0.88) / max(size, 1)), job["dur"] + 1.0)
+        job["n"] = max(1, int(size / (YT_PART_BYTES * 0.88)) + 1)
     last = 22.0
     while job["t"] < job["dur"] - 0.8:
         if deadline_left(started) < max(26.0, last * 1.2 + 8):
