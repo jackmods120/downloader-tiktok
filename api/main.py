@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v35   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v36   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,13 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v36: YouTube fix — the bot called the helper API at /info /prepare /status /part,
+  but the API server serves them under /api/... and needs the X-Key. Every call got the API's
+  front-page JSON back, so no formats were found and YouTube always failed. Paths fixed to
+  /api/..., a front-page reply is now reported as the real cause, the status wait fails fast
+  instead of looping, and if the helper API does not answer the bot falls back to its own
+  extractor instead of forcing API mode. Owner: set YT_API_KEY on the bot's Vercel project to
+  the same value as API_KEY on jacktik-api.
 What changed in v34: NEW YouTube downloads — quality buttons with sizes, ≤49 MB straight, bigger videos are cut into
   playable ≤46 MB parts that are sent automatically (hand-over between invocations). Needs yt-dlp and/or COBALT_API.
 What changed in v33: realistic bones, 18 profession object fonts, 33 more animations, 25 more templates.
@@ -11741,13 +11748,16 @@ async def _api_info(vid: str):
     if not base:
         return None
     try:
-        r = await http().get(base + "/info", params={"id": vid}, headers={"X-Key": key}, timeout=httpx.Timeout(32, connect=10))
+        r = await http().get(base + "/api/info", params={"id": vid}, headers={"X-Key": key}, timeout=httpx.Timeout(32, connect=10))
         j = r.json()
     except Exception as e:                                                 # noqa: BLE001
         _yt_note(vid, f"api /info: {type(e).__name__} {str(e)[:120]}")
         return None
     if r.status_code != 200 or j.get("error"):
         _yt_note(vid, f"api /info {r.status_code}: {str(j.get('error') or j.get('detail'))[:200]}")
+        return None
+    if not j.get("fmts"):                                                   # the API front page, not video info → wrong path or missing/wrong X-Key
+        _yt_note(vid, "api /info: no formats returned (check YT_API_KEY on the bot = API_KEY on jacktik-api)")
         return None
     return {"title": j.get("title") or "", "by": j.get("by") or "", "dur": int(j.get("dur") or 0),
             "fmts": {int(k): int(v) for k, v in (j.get("fmts") or {}).items()}, "audio": int(j.get("audio") or 0) or 1}
@@ -12020,7 +12030,7 @@ async def yt_callback(cb: CB, data: str) -> None:
             title = cap[0].replace("▶️ ", "").strip() if cap else ""
             by = cap[1].replace("👤", "").split("·")[0].strip() if len(cap) > 1 else ""
         st = await cb.ctx.bot.send_message(chat_id, tx(lang, "yt_working"), parse_mode=ParseMode.HTML)
-        if _api_cfg()[0]:                                                    # ── your own helper server does everything
+        if _api_cfg()[0] and await _api_info(vid):                           # ── your own helper server does everything (only when it answers)
             job = {"api": True, "vid": vid, "h": h or 720, "audio": audio, "t": 0.0, "k": 0, "dur": 0, "n": 1, "chat": chat_id,
                    "lang": lang, "mid": st.message_id, "title": title, "by": by, "hops": 0, "ready": False, "ts": int(time.time())}
             await db_put(f"ytjob/{uid}", job)
@@ -12141,12 +12151,15 @@ async def _yt_api_run(bot, uid: int, job: dict, started: float) -> None:
     why = ""
     try:
         if not job.get("ready"):
-            await http().post(base + "/prepare", params=prm, headers=hdr, timeout=httpx.Timeout(20, connect=10))
+            await http().post(base + "/api/prepare", params=prm, headers=hdr, timeout=httpx.Timeout(20, connect=10))
             last_pct, last_edit = -1, 0.0
             while True:
-                r = await http().get(base + "/status", params=prm, headers=hdr, timeout=httpx.Timeout(15, connect=10))
+                r = await http().get(base + "/api/status", params=prm, headers=hdr, timeout=httpx.Timeout(15, connect=10))
                 j = r.json() if r.status_code == 200 else {"state": "error", "err": f"status {r.status_code}"}
                 st = j.get("state")
+                if st not in ("ready", "error", "none", "working", "downloading", "preparing", "queued"):
+                    why = "helper API did not answer /api/status (check YT_API_KEY on the bot = API_KEY on jacktik-api)"
+                    return await _yt_end(bot, uid, job, ok=False, why=why)
                 if st == "ready":
                     job.update(ready=True, dur=float(j.get("dur") or 0), size=int(j.get("size") or 0))
                     job["n"] = max(1, int(math.ceil(job["size"] / (YT_PART_BYTES * 0.9)))) if job["size"] else 1
@@ -12176,7 +12189,7 @@ async def _yt_api_run(bot, uid: int, job: dict, started: float) -> None:
                                             chat_id, job["mid"], parse_mode=ParseMode.HTML)
             except TelegramError:
                 pass
-            r = await http().get(base + "/part", params={**prm, "t": job["t"]}, headers=hdr,
+            r = await http().get(base + "/api/part", params={**prm, "t": job["t"]}, headers=hdr,
                                  timeout=httpx.Timeout(max(20.0, deadline_left(started) - 12), connect=10))
             if r.status_code != 200:
                 why = f"/part {r.status_code} {r.text[:160]}"
