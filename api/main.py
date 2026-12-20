@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v40   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v41   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,11 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v41: latest-videos send fix — the list now arrives (9 videos found)
+  but TikTok's CDN answers 403 to plain downloads of yt-dlp's URLs (cookies needed),
+  so every send failed. _send_latest_item now falls back to downloading the video
+  through yt-dlp itself, which carries the right cookies. Verified live: the same
+  video 403s with plain headers and downloads fine through yt-dlp.
 What changed in v40: latest-videos real fix — tikwm now answers 403 to the bot's
   server for user/info and user/posts, so retries could never work. fetch_latest
   falls back to yt-dlp (already in requirements): flat-extract the profile for the
@@ -6506,10 +6511,40 @@ def latest_kb(lang: str, left: int = 0) -> Kb:
     return Kb(rows)
 
 
+def _ytdlp_download_sync(url: str) -> bytes | None:
+    """Download one TikTok video through yt-dlp (its CDN URLs 403 without cookies)."""
+    try:
+        from yt_dlp import YoutubeDL
+    except Exception:                                                      # noqa: BLE001
+        return None
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            out = os.path.join(td, "v.%(ext)s")
+            opts = {"quiet": True, "no_warnings": True, "socket_timeout": 15, "retries": 1,
+                    "outtmpl": out, "format": "bv*[height<=1080]+ba/b[height<=1080]/b",
+                    "max_filesize": TG_MAX_BYTES}
+            with YoutubeDL(opts) as ydl:
+                ydl.download([url])
+            for fn in os.listdir(td):
+                fp = os.path.join(td, fn)
+                if os.path.getsize(fp) > 2048:
+                    with open(fp, "rb") as fh:
+                        return fh.read()
+    except Exception as e:                                                 # noqa: BLE001
+        log.info("ytdlp download %s failed: %s", url, e)
+    return None
+
+
 async def _send_latest_item(ctx, chat_id: int, lang: str, m: dict) -> bool:
     """Download + upload ONE video of the batch → True when something was delivered."""
     await chat_action(ctx, chat_id, ChatAction.UPLOAD_VIDEO)
     data, big = await fetch_video(m)
+    if not data and "tiktok.com" in (m.get("src") or ""):
+        try:
+            data = await asyncio.wait_for(
+                asyncio.to_thread(_ytdlp_download_sync, m["src"]), 45)
+        except Exception:                                                  # noqa: BLE001
+            data = None
     if data and sniff_kind(data) != "video":             # a 'video' link that serves audio / junk
         data = None
     try:
