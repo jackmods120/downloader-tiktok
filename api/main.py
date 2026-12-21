@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v51   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v54   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,16 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v54: info caption for Instagram/Facebook like TikTok's (Yusuf
+  2026-12-21) — title/description and any counts come from the green-waterfall
+  API (he approved metadata use; downloading itself stays cobalt), formatted
+  with the same blockquote stats block as build_caption.
+What changed in v53: Facebook video downloading added (Yusuf 2026-12-21) —
+  facebook.com / fb.watch / fb.com video, reel and watch links go through the
+  same cobalt route as Instagram (process_instagram generalized with a brand).
+What changed in v52: green-waterfall API is YouTube-only now (Yusuf 2026-12-21:
+  «لە یوتوب زیاتر بۆ هیچی تر دایمەنێ») — the Instagram fallback added in v51 is
+  removed; Instagram stays on cobalt only.
 What changed in v51: green-waterfall API fallback (found by Yusuf 2026-12-21) —
   tested live: Instagram extraction works, YouTube failed that day. Wired as an
   extra fallback for Instagram (after cobalt) and YouTube (after cobalt, before
@@ -7418,6 +7428,9 @@ async def on_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ig = extract_ig(text)
         if ig:
             return await process_instagram(update, ctx, ig, lang)
+        fb = extract_fb(text)
+        if fb:
+            return await process_instagram(update, ctx, fb, lang, "Facebook")
 
     if private and not url:                              # v34: a YouTube link
         yt = extract_yt(text)
@@ -12711,6 +12724,18 @@ def extract_ig(text: str) -> str | None:
     return f"https://www.instagram.com/p/{m.group(1)}/" if m else None
 
 
+_FB_RE = re.compile(
+    r"(?<![\w])(?:https?://)?(?:www\.|m\.|web\.)?(?:facebook\.com|fb\.watch|fb\.com)/[^\s]+", re.I)
+
+
+def extract_fb(text: str) -> str | None:
+    m = _FB_RE.search(text or "")
+    if not m:
+        return None
+    url = m.group(0).rstrip(").,،")
+    return url if url.startswith("http") else "https://" + url
+
+
 async def _ig_cobalt(url: str) -> list:
     """Ask the cobalt instances for an Instagram post → [(media_url, type), ...]."""
     bases, key = _cobalt_cfg()
@@ -12737,7 +12762,32 @@ async def _ig_cobalt(url: str) -> list:
     return []
 
 
-async def process_instagram(update: Update, ctx, url: str, lang: str) -> None:
+
+async def _social_caption(brand: str, url: str) -> str:
+    """TikTok-style info caption for Instagram/Facebook from the green API."""
+    g = await _green_get(brand.lower(), url)
+    if not g:
+        return f"📸 <b>{brand}</b>\n{bot_tag()}"
+    title = esc(clip(str(g.get("content") or g.get("title") or g.get("caption") or brand), 200))
+    author = str(g.get("author") or g.get("username") or g.get("uploader") or "")
+    stats = []
+    for icon, keys in (("👁", ("views", "view_count", "play_count")),
+                       ("❤️", ("likes", "like_count")),
+                       ("💬", ("comments", "comment_count")),
+                       ("🔁", ("shares", "share_count"))):
+        for k in keys:
+            if isinstance(g.get(k), (int, float)) and g[k]:
+                stats.append(f"{icon} {fmt_num(int(g[k]))}")
+                break
+    cap = f"🎬 <b>{title}</b>"
+    if author:
+        cap += f"\n👤 {esc(clip(author, 60))}"
+    if stats:
+        cap += "\n\n<blockquote>" + "\n".join(stats) + "</blockquote>"
+    return cap + f"\n⚡ <a href=\"https://t.me/{BOT_USERNAME}\">@{esc(BOT_USERNAME)}</a>"
+
+
+async def process_instagram(update: Update, ctx, url: str, lang: str, brand: str = "Instagram") -> None:
     msg, uid, chat_id = update.effective_message, update.effective_user.id, update.effective_chat.id
     if not await gate_message(update, ctx, uid, lang):
         return
@@ -12746,19 +12796,10 @@ async def process_instagram(update: Update, ctx, url: str, lang: str) -> None:
     status = await msg.reply_text(tx(lang, "st_search", bar=bar(1)))
     try:
         items = await _ig_cobalt(url)
-        if not items:                                # fallback: green-waterfall API
-            g = await _green_get("instagram", url)
-            if g:
-                for v in (g.get("videos") or []):
-                    if isinstance(v, dict) and v.get("url"):
-                        items.append(v["url"])
-                for key in ("hdUrl", "sdUrl", "url"):
-                    if g.get(key) and g[key] not in items:
-                        items.append(g[key])
         if not items:
             return await safe_edit(status, tx(lang, "ig_bad"))
         await safe_edit(status, tx(lang, "yt_working"))
-        cap = f"📸 <b>Instagram</b>\n{bot_tag()}"
+        cap = await _social_caption(brand, url)
         sent = 0
         photos = []
         for i, (murl, _typ) in enumerate(items[:20]):
@@ -12770,33 +12811,33 @@ async def process_instagram(update: Update, ctx, url: str, lang: str) -> None:
             if kind == "video":
                 try:
                     await ctx.bot.send_video(
-                        chat_id, InputFile(data, filename=f"instagram_{i + 1}.mp4"),
+                        chat_id, InputFile(data, filename=f"{brand.lower()}_{i + 1}.mp4"),
                         caption=cap if sent == 0 and not photos else None,
                         supports_streaming=True, **_UP)
                 except BadRequest:
                     await ctx.bot.send_document(
-                        chat_id, InputFile(data, filename=f"instagram_{i + 1}.mp4"),
+                        chat_id, InputFile(data, filename=f"{brand.lower()}_{i + 1}.mp4"),
                         caption=cap if sent == 0 and not photos else None, **_UP)
                 sent += 1
             elif kind in ("jpg", "png", "webp", "heic"):
                 photos.append((data, ctype))
             elif kind == "audio":
                 await ctx.bot.send_audio(
-                    chat_id, InputFile(data, filename=f"instagram_{i + 1}.{audio_ext_for(data, ctype)}"),
+                    chat_id, InputFile(data, filename=f"{brand.lower()}_{i + 1}.{audio_ext_for(data, ctype)}"),
                     caption=cap if sent == 0 and not photos else None, **_UP)
                 sent += 1
         if photos:
-            m = {"key": "instagram", "creator": "Instagram", "title": "Instagram",
+            m = {"key": brand.lower(), "creator": brand, "title": brand,
                  "duration": 0, "views": 0, "likes": 0, "comments": 0, "shares": 0, "src": url}
             if len(photos) == 1 and sent == 0:
                 data, ctype = photos[0]
                 kind = sniff_kind(data)
                 ext = kind if kind in ("jpg", "png", "webp", "heic") else "jpg"
                 if len(data) <= TG_PHOTO_MAX and ext != "heic":
-                    await ctx.bot.send_photo(chat_id, InputFile(data, filename=f"instagram.{ext}"),
+                    await ctx.bot.send_photo(chat_id, InputFile(data, filename=f"{brand.lower()}.{ext}"),
                                              caption=cap, **_UP)
                 else:
-                    await ctx.bot.send_document(chat_id, InputFile(data, filename=f"instagram.{ext}"),
+                    await ctx.bot.send_document(chat_id, InputFile(data, filename=f"{brand.lower()}.{ext}"),
                                                 caption=cap, **_UP)
                 sent += 1
             else:
