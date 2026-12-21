@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v54   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v56   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,14 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v56: the Instagram/Facebook MP3 button is a download
+  button like TikTok's, so it no longer uses up the one free audio-studio
+  edit and is not VIP-only after one use; if Telegram will not hand the
+  sent video back (over 20 MB) it re-downloads the source instead.
+What changed in v55: TikTok-style buttons under Instagram/Facebook videos
+  (Yusuf 2026-12-21: «کوا دوگمەکان وەک ئەوەی تیکتۆک؟») — MP3 (audio extracted
+  from the sent video), original link, delete. GIF/sticker/comments/favourite
+  stay TikTok-only (they need TikTok's own data).
 What changed in v54: info caption for Instagram/Facebook like TikTok's (Yusuf
   2026-12-21) — title/description and any counts come from the green-waterfall
   API (he approved metadata use; downloading itself stays cobalt), formatted
@@ -3765,6 +3773,9 @@ async def route(cb: CB, data: str):
             pass
         await cb.answer()
         return await send_menu(cb.ctx, cb.q.message.chat_id, uid, lang, cb.name)
+
+    if data == "soc_mp3":
+        return await soc_mp3(cb)
 
     if data == "close":
         try:
@@ -12787,6 +12798,45 @@ async def _social_caption(brand: str, url: str) -> str:
     return cap + f"\n⚡ <a href=\"https://t.me/{BOT_USERNAME}\">@{esc(BOT_USERNAME)}</a>"
 
 
+
+def soc_kb(lang: str, url: str) -> Kb:
+    rows = [[Btn(tx(lang, "b_audio"), callback_data="soc_mp3")]]
+    if _valid_button_url(url):
+        rows[0].append(Btn(tx(lang, "b_orig"), url=url))
+    rows.append([Btn(tx(lang, "b_delete"), callback_data="close")])
+    return Kb(rows)
+
+
+async def soc_mp3(cb) -> None:
+    s = await session_get(f"soc_{cb.uid}")
+    if not s or not s.get("file_id"):
+        return await cb.answer(cb.t("au_expired"), True)
+    await cb.answer()
+    data = None
+    try:
+        f = await cb.ctx.bot.get_file(s["file_id"])
+        data = bytes(await f.download_as_bytearray())
+    except Exception:                                                        # noqa: BLE001
+        data = None
+    if not data and s.get("url"):
+        for murl, _typ in await _ig_cobalt(s["url"]):
+            res = await download_bytes(murl, timeout=40)
+            if res and sniff_kind(res[0]) == "video":
+                data = res[0]
+                break
+    if not data:
+        return await cb.q.message.reply_text(cb.t("au_fail"))
+    out = await asyncio.to_thread(_au_ffmpeg_sync, data, "", "mp3", ["-vn", "-b:a", "192k"])
+    if not out:
+        return await cb.q.message.reply_text(cb.t("au_fail"))
+    title = s.get("title") or s.get("brand") or "audio"
+    out = tag_mp3(out, title, s.get("brand") or "TikTok")
+    await cb.ctx.bot.send_audio(cb.q.message.chat_id,
+                                InputFile(out, filename=f"{safe_name(title, 'audio')}.mp3"),
+                                title=title, performer=s.get("brand") or None,
+                                caption=bot_tag(), reply_markup=audio_kb(cb.lang), **_UP)
+
+
 async def process_instagram(update: Update, ctx, url: str, lang: str, brand: str = "Instagram") -> None:
     msg, uid, chat_id = update.effective_message, update.effective_user.id, update.effective_chat.id
     if not await gate_message(update, ctx, uid, lang):
@@ -12810,10 +12860,15 @@ async def process_instagram(update: Update, ctx, url: str, lang: str, brand: str
             kind = sniff_kind(data)
             if kind == "video":
                 try:
-                    await ctx.bot.send_video(
+                    vm = await ctx.bot.send_video(
                         chat_id, InputFile(data, filename=f"{brand.lower()}_{i + 1}.mp4"),
                         caption=cap if sent == 0 and not photos else None,
+                        reply_markup=soc_kb(lang, url) if sent == 0 and not photos else None,
                         supports_streaming=True, **_UP)
+                    if vm.video:
+                        await session_save(f"soc_{uid}", {"file_id": vm.video.file_id,
+                                                          "brand": brand, "title": brand,
+                                                          "url": url})
                 except BadRequest:
                     await ctx.bot.send_document(
                         chat_id, InputFile(data, filename=f"{brand.lower()}_{i + 1}.mp4"),
