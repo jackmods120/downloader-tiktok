@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v50   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v51   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,10 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v51: green-waterfall API fallback (found by Yusuf 2026-12-21) —
+  tested live: Instagram extraction works, YouTube failed that day. Wired as an
+  extra fallback for Instagram (after cobalt) and YouTube (after cobalt, before
+  giving up), so a dead cobalt instance no longer means a dead download.
 What changed in v50: audio-studio guaranteed delivery — edit_message_media kept
   failing with "media not found" for every studio op (logs 2026-12-21 00:38, all
   10 features). Like the edit-names flow, the studio now falls back to sending the
@@ -12470,6 +12474,24 @@ async def yt_info(vid: str) -> dict | None:
     return info
 
 
+
+GREEN_API = "https://green-waterfall-0253.codeofsaladin.workers.dev"
+
+
+async def _green_get(kind: str, url: str) -> dict | None:
+    """Free video-downloader API Yusuf found. Returns its result dict or None."""
+    try:
+        async with httpx.AsyncClient(timeout=35, follow_redirects=True) as c:
+            r = await c.get(f"{GREEN_API}/api/{kind}", params={"url": url})
+            d = r.json()
+        if d.get("success") and isinstance(d.get("result"), dict):
+            return d["result"]
+        log.info("green %s: %s", kind, str(d.get("errors"))[:120])
+    except Exception as e:                                                   # noqa: BLE001
+        log.info("green %s failed: %s", kind, e)
+    return None
+
+
 async def yt_resolve(vid: str, h: int, audio: bool = False) -> dict | None:
     """Fresh direct link(s) — links are tied to the requesting IP, so they are always made right before use.
     → {"v": url, "a": url|None, "size": int, "dur": int, "h": int}"""
@@ -12495,6 +12517,12 @@ async def yt_resolve(vid: str, h: int, audio: bool = False) -> dict | None:
         if r:
             r.update(dur=0, h=0 if audio else h, hdr={})
             return r
+    if not audio:                                    # last resort: green-waterfall API
+        g = await _green_get("youtube", f"https://www.youtube.com/watch?v={vid}")
+        if g:
+            u = g.get("hdUrl") or g.get("sdUrl") or g.get("url")
+            if u:
+                return {"v": u, "a": None, "size": 0, "dur": 0, "h": h, "hdr": {}}
     return None
 
 
@@ -12718,6 +12746,15 @@ async def process_instagram(update: Update, ctx, url: str, lang: str) -> None:
     status = await msg.reply_text(tx(lang, "st_search", bar=bar(1)))
     try:
         items = await _ig_cobalt(url)
+        if not items:                                # fallback: green-waterfall API
+            g = await _green_get("instagram", url)
+            if g:
+                for v in (g.get("videos") or []):
+                    if isinstance(v, dict) and v.get("url"):
+                        items.append(v["url"])
+                for key in ("hdUrl", "sdUrl", "url"):
+                    if g.get(key) and g[key] not in items:
+                        items.append(g[key])
         if not items:
             return await safe_edit(status, tx(lang, "ig_bad"))
         await safe_edit(status, tx(lang, "yt_working"))
