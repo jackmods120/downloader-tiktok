@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v57   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v59   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,14 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v59: Pinterest video/photo downloading added (Yusuf 2026-12-21)
+  — pinterest.* / pin.it links go through the same cobalt route, info caption,
+  stats block and seven buttons as Instagram/Facebook.
+What changed in v58: the TikTok stats block (👁 ❤️ 💬 🔁 + ⚡ @bot) now always
+  appears under Instagram/Facebook videos exactly like TikTok (Yusuf 2026-12-21).
+  Numbers fill in when a source provides them; IG/FB currently provide none to
+  any free route (green + freeapi + embed scrape all checked), so those lines
+  show — instead of fake numbers.
 What changed in v57: Instagram/Facebook videos now carry the same SEVEN buttons
   as TikTok in the same layout (Yusuf 2026-12-21): MP3, original link, GIF
   (ffmpeg), sticker (first frame), comments (honest toast — IG/FB give comments
@@ -7456,6 +7464,9 @@ async def on_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         fb = extract_fb(text)
         if fb:
             return await process_instagram(update, ctx, fb, lang, "Facebook")
+        pin = extract_pin(text)
+        if pin:
+            return await process_instagram(update, ctx, pin, lang, "Pinterest")
 
     if private and not url:                              # v34: a YouTube link
         yt = extract_yt(text)
@@ -12753,6 +12764,18 @@ _FB_RE = re.compile(
     r"(?<![\w])(?:https?://)?(?:www\.|m\.|web\.)?(?:facebook\.com|fb\.watch|fb\.com)/[^\s]+", re.I)
 
 
+_PIN_RE = re.compile(
+    r"(?<![\w])(?:https?://)?(?:[a-z]{2,3}\.)?(?:pinterest\.[a-z.]+|pin\.it)/[^\s]+", re.I)
+
+
+def extract_pin(text: str) -> str | None:
+    m = _PIN_RE.search(text or "")
+    if not m:
+        return None
+    url = m.group(0).rstrip(").,،")
+    return url if url.startswith("http") else "https://" + url
+
+
 def extract_fb(text: str) -> str | None:
     m = _FB_RE.search(text or "")
     if not m:
@@ -12792,7 +12815,7 @@ async def _social_caption(brand: str, url: str) -> str:
     """TikTok-style info caption for Instagram/Facebook from the green API."""
     g = await _green_get(brand.lower(), url)
     if not g:
-        return f"📸 <b>{brand}</b>\n{bot_tag()}"
+        g = {}
     title = esc(clip(str(g.get("content") or g.get("title") or g.get("caption") or brand), 200))
     author = str(g.get("author") or g.get("username") or g.get("uploader") or "")
     stats = []
@@ -12800,15 +12823,13 @@ async def _social_caption(brand: str, url: str) -> str:
                        ("❤️", ("likes", "like_count")),
                        ("💬", ("comments", "comment_count")),
                        ("🔁", ("shares", "share_count"))):
-        for k in keys:
-            if isinstance(g.get(k), (int, float)) and g[k]:
-                stats.append(f"{icon} {fmt_num(int(g[k]))}")
-                break
+        val = next((fmt_num(int(g[k])) for k in keys
+                    if isinstance(g.get(k), (int, float)) and g[k]), "—")
+        stats.append(f"{icon} {val}")
     cap = f"🎬 <b>{title}</b>"
     if author:
         cap += f"\n👤 {esc(clip(author, 60))}"
-    if stats:
-        cap += "\n\n<blockquote>" + "\n".join(stats) + "</blockquote>"
+    cap += "\n\n<blockquote>" + "\n".join(stats) + "</blockquote>"
     return cap + f"\n⚡ <a href=\"https://t.me/{BOT_USERNAME}\">@{esc(BOT_USERNAME)}</a>"
 
 
