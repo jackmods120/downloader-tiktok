@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v56   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v57   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -14,6 +14,12 @@ What changed in v16 (stage 1)
   • Optional packages:  imageio-ffmpeg  (trimmed silent GIF + animated sticker)  and  Pillow
     (static sticker fallback).  Without them the bot still runs; only those two degrade.
 
+What changed in v57: Instagram/Facebook videos now carry the same SEVEN buttons
+  as TikTok in the same layout (Yusuf 2026-12-21): MP3, original link, GIF
+  (ffmpeg), sticker (first frame), comments (honest toast — IG/FB give comments
+  to no bot), favourite (saved link toggle), delete. View/like/comment/share
+  counts are shown in the TikTok blockquote whenever the source provides them;
+  green-waterfall returns none for IG/FB (verified 2026-12-21), so no fake zeros.
 What changed in v56: the Instagram/Facebook MP3 button is a download
   button like TikTok's, so it no longer uses up the one free audio-studio
   edit and is not VIP-only after one use; if Telegram will not hand the
@@ -3776,6 +3782,14 @@ async def route(cb: CB, data: str):
 
     if data == "soc_mp3":
         return await soc_mp3(cb)
+    if data == "soc_gif":
+        return await soc_gif(cb)
+    if data == "soc_stk":
+        return await soc_stk(cb)
+    if data == "soc_fav":
+        return await soc_fav(cb)
+    if data == "soc_cmt":
+        return await cb.answer("💬 کۆمێنتەکان تەنیا بۆ تیکتۆک دەهێنرێن", True)
 
     if data == "close":
         try:
@@ -12800,11 +12814,70 @@ async def _social_caption(brand: str, url: str) -> str:
 
 
 def soc_kb(lang: str, url: str) -> Kb:
-    rows = [[Btn(tx(lang, "b_audio"), callback_data="soc_mp3")]]
+    top = [Btn(tx(lang, "b_audio"), callback_data="soc_mp3")]
     if _valid_button_url(url):
-        rows[0].append(Btn(tx(lang, "b_orig"), url=url))
-    rows.append([Btn(tx(lang, "b_delete"), callback_data="close")])
-    return Kb(rows)
+        top.append(Btn(tx(lang, "b_orig"), url=url))
+    return Kb([top,
+               [Btn(tx(lang, "b_gif"), callback_data="soc_gif"),
+                Btn(tx(lang, "b_sticker"), callback_data="soc_stk"),
+                Btn(tx(lang, "b_comments"), callback_data="soc_cmt")],
+               [Btn(tx(lang, "b_fav"), callback_data="soc_fav"),
+                Btn(tx(lang, "b_delete"), callback_data="close")]])
+
+
+async def _soc_video(cb) -> tuple[dict | None, bytes | None]:
+    s = await session_get(f"soc_{cb.uid}")
+    if not s or not s.get("file_id"):
+        await cb.answer(cb.t("au_expired"), True)
+        return None, None
+    try:
+        f = await cb.ctx.bot.get_file(s["file_id"])
+        return s, bytes(await f.download_as_bytearray())
+    except Exception:                                                        # noqa: BLE001
+        await cb.answer(cb.t("au_fail"), True)
+        return s, None
+
+
+async def soc_gif(cb) -> None:
+    s, data = await _soc_video(cb)
+    if not data:
+        return
+    await cb.answer()
+    out = await asyncio.to_thread(_au_ffmpeg_sync, data,
+                                  "fps=12,scale=360:-1:flags=lanczos", "gif", ["-t", "10"])
+    if not out:
+        return await cb.q.message.reply_text(cb.t("au_fail"))
+    await cb.ctx.bot.send_animation(cb.q.message.chat_id,
+                                    InputFile(out, filename="video.gif"), caption=bot_tag(), **_UP)
+
+
+async def soc_stk(cb) -> None:
+    s, data = await _soc_video(cb)
+    if not data:
+        return
+    await cb.answer()
+    out = await asyncio.to_thread(_au_ffmpeg_sync, data,
+                                  "scale=512:512:force_original_aspect_ratio=decrease", "webp",
+                                  ["-frames:v", "1"])
+    if not out:
+        return await cb.q.message.reply_text(cb.t("au_fail"))
+    await cb.ctx.bot.send_sticker(cb.q.message.chat_id, InputFile(out, filename="sticker.webp"), **_UP)
+
+
+async def soc_fav(cb) -> None:
+    s = await session_get(f"soc_{cb.uid}")
+    if not s or not s.get("url"):
+        return await cb.answer(cb.t("au_expired"), True)
+    favs = await db_get(f"users/{cb.uid}/soc_favs") or []
+    if not isinstance(favs, list):
+        favs = []
+    if s["url"] in favs:
+        favs.remove(s["url"])
+        await db_put(f"users/{cb.uid}/soc_favs", favs)
+        return await cb.answer(cb.t("fav_removed"))
+    favs.append(s["url"])
+    await db_put(f"users/{cb.uid}/soc_favs", favs[-50:])
+    await cb.answer(cb.t("fav_added"))
 
 
 async def soc_mp3(cb) -> None:
