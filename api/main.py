@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v59   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v60   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -370,6 +370,7 @@ CFG: dict = {
     "pe_on":        False,      # premium (custom) emoji in texts and on buttons — needs Telegram Premium on the bot owner's account
     "btn_style":    False,      # coloured inline buttons (Bot API 9.4)
     "yt_on":        True,       # YouTube downloads (v34)
+    "del_link":     True,       # v60: delete the user's link message after the file was delivered (private chats)
     "yt_api":       "auto",     # auto | ytdlp | cobalt
     "yt_max_mb":    4000,       # biggest YouTube video (estimated MB) we will cut into parts
     "stars_on":     False,      # sell VIP for Telegram Stars (turn on in the panel after checking prices)
@@ -6475,6 +6476,22 @@ async def report_error(ctx, err: BaseException, where: str = "") -> None:
         pass
 
 
+async def del_user_link(update: Update, ctx) -> None:
+    """v60: after the file was delivered, remove the user's own link message (private chats only)."""
+    try:
+        if not CFG.get("del_link", True):
+            return
+        msg, usr, chat = update.effective_message, update.effective_user, update.effective_chat
+        if not msg or not usr or not chat or chat.type != "private":
+            return
+        fu = msg.from_user
+        if not fu or fu.is_bot or fu.id != usr.id:                      # a button press → the message is the bot's own: never touch it
+            return
+        await ctx.bot.delete_message(chat.id, msg.message_id)
+    except Exception:                                                  # noqa: BLE001 — cosmetic only
+        pass
+
+
 async def process_link(update: Update, ctx, url: str, lang: str, started: float) -> None:
     msg, uid, chat_id = update.effective_message, update.effective_user.id, update.effective_chat.id
 
@@ -6500,6 +6517,7 @@ async def process_link(update: Update, ctx, url: str, lang: str, started: float)
                 await status.delete()
             except TelegramError:
                 pass
+            await del_user_link(update, ctx)
             return
 
         media = await fetch_tiktok(url)
@@ -6584,6 +6602,7 @@ async def process_link(update: Update, ctx, url: str, lang: str, started: float)
             await status.delete()
         except TelegramError:
             pass
+        await del_user_link(update, ctx)
 
     except Exception as e:                                              # noqa: BLE001 — user gets a clean message
         await report_error(ctx, e, "process_link")
@@ -12734,6 +12753,8 @@ async def process_youtube(update: Update, ctx, vid: str, lang: str) -> None:
         cap = tx(lang, "yt_card", title=esc(clip(info["title"], 180)), by=esc(clip(info["by"], 60)),
                  dur=_fmt_dur(info["dur"]), note=note)
         kb = yt_kb(lang, vid, info)
+        if update.effective_chat.type == "private":
+            await db_put(f"ytu/{uid}", {"chat": chat_id, "mid": msg.message_id})      # v60: so the link can be removed after the download
         try:
             await ctx.bot.send_photo(chat_id, info["thumb"], caption=cap, parse_mode=ParseMode.HTML, reply_markup=kb)
         except TelegramError:
@@ -12998,6 +13019,7 @@ async def process_instagram(update: Update, ctx, url: str, lang: str, brand: str
             await status.delete()
         except TelegramError:
             pass
+        await del_user_link(update, ctx)
     except Exception as e:                                                 # noqa: BLE001
         await report_error(ctx, e, "process_instagram")
         await safe_edit(status, tx(lang, "ig_fail"))
@@ -13262,6 +13284,13 @@ async def _yt_end(bot, uid: int, job: dict, ok: bool, why: str = "") -> None:
         pass
     if ok and job["k"]:
         await count_download(uid, _BotOnly(bot))
+        try:                                                                 # v60: remove the user's YouTube link message
+            u = await db_get(f"ytu/{uid}")
+            if u and CFG.get("del_link", True):
+                await bot.delete_message(int(u["chat"]), int(u["mid"]))
+        except Exception:                                                    # noqa: BLE001
+            pass
+    await db_del(f"ytu/{uid}")
     await db_del(f"ytjob/{uid}")
     await release_lock(uid)
 
