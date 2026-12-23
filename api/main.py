@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v61   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v62   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -12548,15 +12548,17 @@ GREEN_API = "https://green-waterfall-0253.codeofsaladin.workers.dev"
 
 async def _green_get(kind: str, url: str) -> dict | None:
     """Free video-downloader API Yusuf found. Returns its result dict or None."""
-    try:
-        async with httpx.AsyncClient(timeout=35, follow_redirects=True) as c:
-            r = await c.get(f"{GREEN_API}/api/{kind}", params={"url": url})
-            d = r.json()
-        if d.get("success") and isinstance(d.get("result"), dict):
-            return d["result"]
-        log.info("green %s: %s", kind, str(d.get("errors"))[:120])
-    except Exception as e:                                                   # noqa: BLE001
-        log.info("green %s failed: %s", kind, e)
+    for attempt in range(2):                                                 # one retry — the free API is flaky
+        try:
+            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
+                r = await c.get(f"{GREEN_API}/api/{kind}", params={"url": url})
+                d = r.json()
+            if d.get("success") and isinstance(d.get("result"), dict):
+                return d["result"]
+            log.info("green %s: %s", kind, str(d)[:200])
+        except Exception as e:                                               # noqa: BLE001
+            log.info("green %s failed: %s", kind, e)
+        await asyncio.sleep(1.5)
     return None
 
 
@@ -12878,6 +12880,10 @@ def _deep(d, pats, want_num=True, depth=0, skip=()):
     return None
 
 
+def _is_video_url(u: str) -> bool:
+    return bool(re.search(r"instagram\.com/(?:[A-Za-z0-9_.]+/)?(?:reel|reels|tv)/", u or "", re.I))
+
+
 def _green_media(g: dict) -> list:
     """every media URL the green API may have returned → [(url, 'video'|'photo'), ...]"""
     out, seen = [], set()
@@ -12896,7 +12902,8 @@ def _green_media(g: dict) -> list:
                 if isinstance(v, str):
                     if any(x in kl for x in ("hdurl", "sdurl", "videourl", "video_url", "download", "playurl", "mp4")) or kl in ("url", "video", "src", "link"):
                         add(v, "video")
-                    elif any(x in kl for x in ("image", "photo", "pic", "thumb", "cover")) and kl not in ("thumbnail", "thumb", "cover"):
+                    elif any(x in kl for x in ("image", "photo", "pic")) and not any(
+                            x in kl for x in ("thumb", "cover", "avatar", "profile", "preview", "poster", "icon")):
                         add(v, "photo")
                 elif isinstance(v, (dict, list)):
                     walk(v, depth + 1)
@@ -12952,7 +12959,8 @@ async def _ig_embed(url: str) -> dict:
     vu = js("video_url")
     if vu.startswith("http"):
         d["media"] = [(vu, "video")]
-    else:
+    elif "/reel/" not in url and "/reels/" not in url and "/tv/" not in url and '"is_video":true' not in h.replace(" ", "") \
+            and 'is_video\\":true' not in h.replace(" ", ""):
         du = js("display_url")
         if du.startswith("http"):
             d["media"] = [(du, "photo")]
@@ -13106,16 +13114,22 @@ async def process_instagram(update: Update, ctx, url: str, lang: str, brand: str
         return await msg.reply_text(tx(lang, "busy_msg"))
     status = await msg.reply_text(tx(lang, "st_search", bar=bar(1)))
     try:
-        info_t = asyncio.create_task(_social_info(brand, url))            # info is fetched at the same time as the media link
-        items = await _ig_cobalt(url)
-        try:
-            info = await asyncio.wait_for(info_t, 22 if items else 40)       # never let slow "info" delay a ready video for long
-        except Exception:                                                  # noqa: BLE001
-            info = {}
-        alt = [x for x in (info.get("media") or []) if x not in items]
-        if not items:
-            items = alt
-            alt = []
+        items, info, alt = [], {}, []
+        for attempt in range(2):                                           # a second round when every source failed once
+            info_t = asyncio.create_task(_social_info(brand, url))        # info is fetched at the same time as the media link
+            items = await _ig_cobalt(url)
+            try:
+                info = await asyncio.wait_for(info_t, 25 if items else 45)
+            except Exception:                                              # noqa: BLE001
+                info = {}
+            alt = [x for x in (info.get("media") or []) if x not in items]
+            if not items:
+                items, alt = alt, []
+            if items:
+                break
+            await asyncio.sleep(2)
+        if _is_video_url(url) and items and all(t == "photo" for _u, t in items):
+            items = []                                                     # a reel must never be answered with a still image
         if not items:
             return await safe_edit(status, tx(lang, "ig_bad"))
         await safe_edit(status, tx(lang, "yt_working"))
