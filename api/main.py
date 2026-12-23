@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v60   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v61   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -12832,26 +12832,172 @@ async def _ig_cobalt(url: str) -> list:
 
 
 
-async def _social_caption(brand: str, url: str) -> str:
-    """TikTok-style info caption for Instagram/Facebook from the green API."""
-    g = await _green_get(brand.lower(), url)
-    if not g:
-        g = {}
-    title = esc(clip(str(g.get("content") or g.get("title") or g.get("caption") or brand), 200))
-    author = str(g.get("author") or g.get("username") or g.get("uploader") or "")
-    stats = []
-    for icon, keys in (("👁", ("views", "view_count", "play_count")),
-                       ("❤️", ("likes", "like_count")),
-                       ("💬", ("comments", "comment_count")),
-                       ("🔁", ("shares", "share_count"))):
-        val = next((fmt_num(int(g[k])) for k in keys
-                    if isinstance(g.get(k), (int, float)) and g[k]), "—")
-        stats.append(f"{icon} {val}")
+def _sn(v):
+    """number-ish → int · '1.2K' / '3,400' / '2M' / 1500.0 → int · otherwise None"""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return int(v)
+    if isinstance(v, str):
+        t = v.strip().replace(",", "").replace(" ", "")
+        m = re.fullmatch(r"(\d+(?:\.\d+)?)([KkMmBb]?)", t)
+        if m:
+            return int(float(m.group(1)) * {"": 1, "k": 1e3, "m": 1e6, "b": 1e9}[m.group(2).lower()])
+    return None
+
+
+def _deep(d, pats, want_num=True, depth=0, skip=()):
+    """first value (searching nested dicts / lists) whose key contains one of `pats`"""
+    if depth > 4:
+        return None
+    if isinstance(d, dict):
+        for k, v in d.items():
+            kl = str(k).lower()
+            if any(p in kl for p in pats) and not any(x in kl for x in skip):
+                if want_num:
+                    n = _sn(v)
+                    if n:
+                        return n
+                elif isinstance(v, str) and v.strip():
+                    return v.strip()
+                elif isinstance(v, dict) and not want_num:
+                    r = _deep(v, ("name", "nick", "user", "title"), False, depth + 1)
+                    if r:
+                        return r
+        for v in d.values():
+            if isinstance(v, (dict, list)):
+                r = _deep(v, pats, want_num, depth + 1, skip)
+                if r:
+                    return r
+    elif isinstance(d, list):
+        for v in d[:6]:
+            if isinstance(v, (dict, list)):
+                r = _deep(v, pats, want_num, depth + 1, skip)
+                if r:
+                    return r
+    return None
+
+
+def _green_media(g: dict) -> list:
+    """every media URL the green API may have returned → [(url, 'video'|'photo'), ...]"""
+    out, seen = [], set()
+
+    def add(u, t):
+        if isinstance(u, str) and u.startswith("http") and u not in seen:
+            seen.add(u)
+            out.append((u, t))
+
+    def walk(o, depth=0):
+        if depth > 4:
+            return
+        if isinstance(o, dict):
+            for k, v in o.items():
+                kl = str(k).lower()
+                if isinstance(v, str):
+                    if any(x in kl for x in ("hdurl", "sdurl", "videourl", "video_url", "download", "playurl", "mp4")) or kl in ("url", "video", "src", "link"):
+                        add(v, "video")
+                    elif any(x in kl for x in ("image", "photo", "pic", "thumb", "cover")) and kl not in ("thumbnail", "thumb", "cover"):
+                        add(v, "photo")
+                elif isinstance(v, (dict, list)):
+                    walk(v, depth + 1)
+        elif isinstance(o, list):
+            for v in o[:20]:
+                if isinstance(v, str):
+                    add(v, "video" if re.search(r"\.(mp4|mov|m4v)(\?|$)", v, re.I) else "photo")
+                else:
+                    walk(v, depth + 1)
+    walk(g)
+    vids = [x for x in out if x[1] == "video"]
+    return vids[:1] + [x for x in out if x[1] == "photo"] if vids else out
+
+
+async def _ig_embed(url: str) -> dict:
+    """Instagram's public embed page: caption, author, counts, and (often) the direct video / image URL."""
+    m = re.search(r"instagram\.com/(?:[A-Za-z0-9_.]+/)?(?:reel|reels|p|tv)/([A-Za-z0-9_-]+)", url)
+    if not m:
+        return {}
+    try:
+        r = await http().get(f"https://www.instagram.com/p/{m.group(1)}/embed/captioned/",
+                             headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.8"},
+                             timeout=httpx.Timeout(14, connect=8), follow_redirects=True)
+        h = r.text if r.status_code == 200 else ""
+    except Exception as e:                                                  # noqa: BLE001
+        log.info("ig embed failed: %s", e)
+        return {}
+    if not h:
+        return {}
+
+    def js(key):
+        mm = re.search(r'\\?"' + key + r'\\?":\s*\\?"((?:[^"\\]|\\.)*?)\\?"', h)
+        if not mm:
+            return ""
+        try:
+            return json.loads('"' + mm.group(1).replace('\\"', '"').replace("\\\\", "\\") + '"')
+        except Exception:                                                   # noqa: BLE001
+            return mm.group(1)
+
+    def num(*keys):
+        for k in keys:
+            mm = re.search(r'\\?"' + k + r'\\?":\s*(\d+)', h)
+            if mm and int(mm.group(1)):
+                return int(mm.group(1))
+        return 0
+    d = {"likes": num("like_count"), "comments": num("comment_count"),
+         "views": num("video_view_count", "play_count", "view_count")}
+    cap = re.search(r'class="Caption".*?</a>\s*(.*?)<div class="CaptionComments"', h, re.S)
+    txt = re.sub(r"<[^>]+>", " ", cap.group(1)) if cap else ""
+    d["title"] = re.sub(r"\s+", " ", __import__("html").unescape(txt)).strip()
+    au = re.search(r'class="UsernameText">([^<]+)<', h)
+    d["author"] = au.group(1).strip() if au else js("username")
+    vu = js("video_url")
+    if vu.startswith("http"):
+        d["media"] = [(vu, "video")]
+    else:
+        du = js("display_url")
+        if du.startswith("http"):
+            d["media"] = [(du, "photo")]
+    lk = re.search(r"([\d.,]+[KkMm]?)\s+likes?", h)
+    if lk and not d["likes"]:
+        d["likes"] = _sn(lk.group(1)) or 0
+    return d
+
+
+async def _social_info(brand: str, url: str) -> dict:
+    """title / author / views / likes / comments / shares + fallback media — green API merged with the IG embed page."""
+    tasks = [_green_get(brand.lower(), url)]
+    if brand == "Instagram":
+        tasks.append(_ig_embed(url))
+    res = await asyncio.gather(*tasks, return_exceptions=True)
+    g = res[0] if isinstance(res[0], dict) else {}
+    e = res[1] if len(res) > 1 and isinstance(res[1], dict) else {}
+    info = {
+        "title": _deep(g, ("content", "title", "caption", "desc", "text"), False) or e.get("title") or "",
+        "author": _deep(g, ("author", "username", "uploader", "owner", "nickname", "user"), False) or e.get("author") or "",
+        "views": _deep(g, ("view", "play", "watch"), skip=("preview",)) or e.get("views") or 0,
+        "likes": _deep(g, ("like", "digg", "heart", "reaction"), skip=("liked", "unlike")) or e.get("likes") or 0,
+        "comments": _deep(g, ("comment", "repl")) or e.get("comments") or 0,
+        "shares": _deep(g, ("share", "repost", "retweet", "save")) or e.get("shares") or 0,
+        "media": (_green_media(g) if g else []) or e.get("media") or [],
+        "media2": e.get("media") or [],
+    }
+    log.info("social info %s: keys=%s got=%s", brand, list(g)[:14], {k: bool(info[k]) for k in ("title", "author", "views", "likes", "comments")})
+    return info
+
+
+def _social_cap(brand: str, i: dict) -> str:
+    title = esc(clip(str(i.get("title") or brand), 200))
     cap = f"🎬 <b>{title}</b>"
-    if author:
-        cap += f"\n👤 {esc(clip(author, 60))}"
-    cap += "\n\n<blockquote>" + "\n".join(stats) + "</blockquote>"
+    if i.get("author"):
+        cap += f"\n👤 {esc(clip(str(i['author']), 60))}"
+    stats = [f"{ic} {fmt_num(int(i[k])) if i.get(k) else '—'}"
+             for ic, k in (("👁", "views"), ("❤️", "likes"), ("💬", "comments"), ("🔁", "shares"))]
+    if any(i.get(k) for k in ("views", "likes", "comments", "shares")):
+        cap += "\n\n<blockquote>" + "\n".join(stats) + "</blockquote>"
     return cap + f"\n⚡ <a href=\"https://t.me/{BOT_USERNAME}\">@{esc(BOT_USERNAME)}</a>"
+
+
+async def _social_caption(brand: str, url: str) -> str:
+    return _social_cap(brand, await _social_info(brand, url))
 
 
 
@@ -12960,15 +13106,34 @@ async def process_instagram(update: Update, ctx, url: str, lang: str, brand: str
         return await msg.reply_text(tx(lang, "busy_msg"))
     status = await msg.reply_text(tx(lang, "st_search", bar=bar(1)))
     try:
+        info_t = asyncio.create_task(_social_info(brand, url))            # info is fetched at the same time as the media link
         items = await _ig_cobalt(url)
+        try:
+            info = await asyncio.wait_for(info_t, 22 if items else 40)       # never let slow "info" delay a ready video for long
+        except Exception:                                                  # noqa: BLE001
+            info = {}
+        alt = [x for x in (info.get("media") or []) if x not in items]
+        if not items:
+            items = alt
+            alt = []
         if not items:
             return await safe_edit(status, tx(lang, "ig_bad"))
         await safe_edit(status, tx(lang, "yt_working"))
-        cap = await _social_caption(brand, url)
+        cap = _social_cap(brand, info)
         sent = 0
         photos = []
         for i, (murl, _typ) in enumerate(items[:20]):
-            res = await download_bytes(murl, timeout=40)
+            res = None
+            try:
+                for cand in [murl] + (alt if i == 0 else []):                 # retry, then the other sources
+                    res = await download_bytes(cand, timeout=40) or await download_bytes(cand, timeout=40)
+                    if res:
+                        break
+            except TooBig:
+                await ctx.bot.send_message(chat_id, f"{cap}\n\n{tx(lang, 'too_big')}", parse_mode=ParseMode.HTML,
+                                           reply_markup=Kb([[Btn(tx(lang, "b_orig"), url=murl)]]) if _valid_button_url(murl) else None)
+                sent += 1
+                continue
             if not res:
                 continue
             data, ctype = res
