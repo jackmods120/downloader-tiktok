@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v62   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v63   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -458,7 +458,7 @@ L["ku"] = {
     "cmt_file": "📄 هەموو {n} کۆمێنتەکە",
     "cmt_none": "💬 ئەم ڤیدیۆیە کۆمێنتی نییە یان نەتوانرا بهێنرێت.",
     "cmt_fail": "❌ نەتوانرا کۆمێنتەکان بهێنرێت.",
-    "b_mkstk": "🖼 دروستکردنی ستیکەر",
+    "b_mkstk": "🖼 دروستکردنی ستیکەر و ئیمۆجی",
     "ask_stk_prompt": "🖼 <b>دروستکردنی ستیکەر</b>\n\nوێنەیەک لە گەلەری مۆبایلەکەتەوە بنێرە، منیش دەیکەم بە ستیکەر 🧩\n\n💡 بۆ کوالێتی باشتر، وێنەکە وەک <b>فایل</b> بنێرە.",
     "st_mkstk": "🖼 <b>ستیکەرەکە ئامادە دەکرێت…</b>",
     "mkstk_fail": "❌ نەتوانرا ئەم وێنەیە بکرێت بە ستیکەر. وێنەیەکی تر تاقی بکەرەوە.",
@@ -855,7 +855,7 @@ L["en"] = {
     "cmt_file": "📄 All {n} comments",
     "cmt_none": "💬 This video has no comments, or they could not be loaded.",
     "cmt_fail": "❌ Could not fetch the comments.",
-    "b_mkstk": "🖼 Make a sticker",
+    "b_mkstk": "🖼 Make stickers & emoji",
     "ask_stk_prompt": "🖼 <b>Make a sticker</b>\n\nSend a photo from your gallery and I'll turn it into a sticker 🧩\n\n💡 For better quality, send the photo as a <b>file</b>.",
     "st_mkstk": "🖼 <b>Making your sticker…</b>",
     "mkstk_fail": "❌ Could not turn this image into a sticker. Try another one.",
@@ -1247,7 +1247,7 @@ L["ar"] = {
     "cmt_file": "📄 جميع التعليقات ({n})",
     "cmt_none": "💬 لا توجد تعليقات لهذا الفيديو أو تعذّر جلبها.",
     "cmt_fail": "❌ تعذّر جلب التعليقات.",
-    "b_mkstk": "🖼 إنشاء ملصق",
+    "b_mkstk": "🖼 صنع ملصقات وإيموجي",
     "ask_stk_prompt": "🖼 <b>إنشاء ملصق</b>\n\nأرسل صورة من معرض هاتفك وسأحوّلها إلى ملصق 🧩\n\n💡 لجودة أفضل، أرسل الصورة كـ<b>ملف</b>.",
     "st_mkstk": "🖼 <b>جارٍ تجهيز الملصق…</b>",
     "mkstk_fail": "❌ تعذّر تحويل هذه الصورة إلى ملصق. جرّب صورة أخرى.",
@@ -3504,9 +3504,6 @@ def menu_view(uid: int, lang: str, name: str) -> tuple[str, Kb]:
          Btn(tx(lang, "b_disc"), callback_data="ask_disc")],
         [Btn(tx(lang, "b_mkstk"), callback_data="ask_sticker"),
          Btn(tx(lang, "b_ref"), callback_data="show_ref")],
-        [Btn(tx(lang, "b_emo"), callback_data="emo_new")],
-        [Btn(tx(lang, "b_lt"), callback_data="lt_new")],
-        [Btn(tx(lang, "b_pem"), callback_data="pem_new")],
         [Btn(tx(lang, "b_austudio"), callback_data="au_new")],
         [Btn(tx(lang, "b_hist"), callback_data="my_hist_0"),
          Btn(tx(lang, "b_favs"), callback_data="my_fav_0")],
@@ -3811,7 +3808,16 @@ async def route(cb: CB, data: str):
         await cb.answer()
         return await cb.q.message.reply_text(cb.t("ask_link_prompt"), reply_markup=ForceReply(selective=True))
 
-    if data == "ask_sticker":
+    if data == "ask_sticker":                                              # v63: ONE button → four sections
+        await cb.answer()
+        return await cb.edit(tx(lang, "mk_hub"), Kb([
+            [Btn(tx(lang, "mk_b_stk"), callback_data="stk_home")],
+            [Btn(tx(lang, "b_emo"), callback_data="emo_new")],
+            [Btn(tx(lang, "b_pem"), callback_data="pem_new")],
+            [Btn(tx(lang, "b_lt"), callback_data="lt_new")],
+            back_row(lang)]))
+
+    if data == "stk_home":
         await cb.answer()
         text, kb = await stk_menu_view(uid, lang)
         return await cb.edit(text, kb)
@@ -4579,7 +4585,7 @@ async def stk_menu_view(uid: int, lang: str) -> tuple[str, Kb]:
     new_row = [Btn(tx(lang, "b_stk_new"), callback_data="stk_new")]
     if packs:
         new_row.append(Btn(tx(lang, "b_stk_list"), callback_data="stk_list"))
-    rows += [new_row, back_row(lang)]
+    rows += [new_row, back_row(lang, "ask_sticker")]
     return text, Kb(rows)
 
 
@@ -4594,7 +4600,7 @@ async def stk_list_view(uid: int, lang: str) -> tuple[str, Kb]:
         rows.append([Btn(clip(f"{mark}{icon} {p.get('title', '')} ({int(p.get('n', 0))})", 28), callback_data=f"stk_use_{hx}"),
                      Btn("🔗", url=pack_url(p["name"])),
                      Btn("🗑", callback_data=f"stk_del_{hx}")])
-    rows += [[Btn(tx(lang, "b_stk_new"), callback_data="stk_new")], back_row(lang, "ask_sticker")]
+    rows += [[Btn(tx(lang, "b_stk_new"), callback_data="stk_new")], back_row(lang, "stk_home")]
     return tx(lang, "stk_list_title"), Kb(rows)
 
 
@@ -10906,6 +10912,8 @@ async def emo_pick_font(st: dict) -> tuple:
 
 EMO_L = {
     "ku": {
+        "mk_hub": "🧩 <b>دروستکردنی ستیکەر و ئیمۆجی</b>\n\nهەڵبژێرە چی دروست بکەیت 👇",
+        "mk_b_stk": "🖼 دروستکردنی ستیکەر",
         "b_emo": "🎨 دروستکردنی ئیمۆجی پریمیۆم",
         "emo_ask": "🎨 <b>دەقەکەت بنێرە</b>\n\nهەر دەقێک بە هەر زمانێک (کوردی، عەرەبی، ئینگلیزی، ...) دەیکەم بە ئیمۆجی پریمیۆمی جوڵاو.\nنموونە: <code>سڵاو</code>",
         "emo_bad": "⚠️ دەقێکی ڕاست بنێرە (١ تا {n} پیت).",
@@ -10935,6 +10943,8 @@ EMO_L = {
         "b_emo_back": "⬅️ گەڕانەوە", "b_emo_yes": "✅ بەڵێ، بیسڕەوە",
     },
     "en": {
+        "mk_hub": "🧩 <b>Make stickers & emoji</b>\n\nChoose what to create 👇",
+        "mk_b_stk": "🖼 Make a sticker",
         "b_emo": "🎨 Make Premium Emoji",
         "emo_ask": "🎨 <b>Send your text</b>\n\nAny text in any language (Kurdish, Arabic, English, …) becomes animated premium emoji.\nExample: <code>Hello</code>",
         "emo_bad": "⚠️ Send a valid text (1 to {n} characters).",
@@ -10964,6 +10974,8 @@ EMO_L = {
         "b_emo_back": "⬅️ Back", "b_emo_yes": "✅ Yes, delete",
     },
     "ar": {
+        "mk_hub": "🧩 <b>صنع الملصقات والإيموجي</b>\n\nاختر ما تريد إنشاءه 👇",
+        "mk_b_stk": "🖼 صنع ملصق",
         "b_emo": "🎨 صنع إيموجي مميز",
         "emo_ask": "🎨 <b>أرسل نصك</b>\n\nأي نص بأي لغة (كردي، عربي، إنجليزي، ...) يتحول إلى إيموجي مميز متحرك.\nمثال: <code>مرحبا</code>",
         "emo_bad": "⚠️ أرسل نصًا صالحًا (من 1 إلى {n} حرفًا).",
@@ -11182,7 +11194,7 @@ def _emo_kb(st: dict, lang: str) -> Kb:
                  [Btn(tx(lang, "b_lt_txt"), callback_data="lt_txt"), Btn(tx(lang, "b_emo_bg"), callback_data="lt_pbg"),
                   Btn(tx(lang, "b_emo_my"), callback_data="emo_my")],
                  [Btn(tx(lang, "b_lt_make"), callback_data="lt_make")],
-                 back_row(lang)]
+                 back_row(lang, "ask_sticker")]
         return Kb(rows)
     rows += [[Btn(tx(lang, "b_emo_lang"), callback_data="emo_g"), Btn(tx(lang, "b_emo_tpl"), callback_data="emo_tp_0"),
               Btn(tx(lang, "b_emo_rnd"), callback_data="emo_rnd")],
@@ -11190,7 +11202,7 @@ def _emo_kb(st: dict, lang: str) -> Kb:
               Btn(tx(lang, "b_emo_my"), callback_data="emo_my")],
              [Btn(tx(lang, "b_emo_al"), callback_data="emo_al")],
              [Btn(tx(lang, "b_emo_make"), callback_data="emo_make")],
-             back_row(lang)]
+             back_row(lang, "ask_sticker")]
     return Kb(rows)
 
 
@@ -13547,7 +13559,7 @@ async def ytchain_run(body: dict) -> dict:
 # 9g · PHOTO → EMOJI GRID   (1×1 · 2×2 · 3×3 · 4×4 · 6×6 custom-emoji packs from any picture)
 # ══════════════════════════════════════════════════════════════════════════════
 PEM_SIZES = (1, 2, 3, 4, 6)
-PEM_FITS = ("crop", "fit", "str")
+PEM_FITS = ("blur", "fit", "crop", "str")
 PEM_SHAPES = ("sq", "rd", "ci")
 PEM_MAX_BYTES = 19_000_000
 _PEM_CACHE: dict = {}                                                    # file_id → bytes (tiny in-process cache)
@@ -13563,7 +13575,7 @@ PEM_L = {
         "pem_working": "⏳ <b>دروستکردنی ئیمۆجییەکان...</b>\nچەند چرکەیەک چاوەڕێ بکە.",
         "pem_done": "✅ <b>پاکێجی ئیمۆجی ئامادەیە!</b>\n\n📦 {n} ئیمۆجی ({g}×{g})\n👇 دوگمەکە بکێشە و زیادی بکە.\n\n✨ ئەمەش ئەنجامەکەیە، نامەی خوارەوە کۆپی بکە و بینێرە بۆ هەر چاتێک:",
         "pem_done_plain": "✅ <b>پاکێجی ئیمۆجی ئامادەیە!</b>\n\n📦 {n} ئیمۆجی ({g}×{g})\n👇 دوگمەکە بکێشە و زیادی بکە.",
-        "pem_fit_crop": "✂️ بڕین", "pem_fit_fit": "🖼 تەواو", "pem_fit_str": "↔️ کێشان",
+        "pem_fit_crop": "✂️ بڕین", "pem_fit_blur": "🖼 تەواوی وێنە", "pem_fit_fit": "◻️ بێ پشتەوە", "pem_fit_str": "↔️ کێشان",
         "pem_sh_sq": "⬜ ئاسایی", "pem_sh_rd": "🟦 گۆشە خڕ", "pem_sh_ci": "⚪ بازنە",
         "b_pem_make": "✅ دروستکردنی ئیمۆجی", "b_pem_new": "🖼 وێنەی نوێ", "b_pem_rot": "🔄 سووڕاندن",
     },
@@ -13577,7 +13589,7 @@ PEM_L = {
         "pem_working": "⏳ <b>Creating your emoji...</b>\nJust a few seconds.",
         "pem_done": "✅ <b>Your emoji pack is ready!</b>\n\n📦 {n} emoji ({g}×{g})\n👇 Tap the button to add it.\n\n✨ Here is the result, copy the message below and send it in any chat:",
         "pem_done_plain": "✅ <b>Your emoji pack is ready!</b>\n\n📦 {n} emoji ({g}×{g})\n👇 Tap the button to add it.",
-        "pem_fit_crop": "✂️ Crop", "pem_fit_fit": "🖼 Fit", "pem_fit_str": "↔️ Stretch",
+        "pem_fit_crop": "✂️ Crop", "pem_fit_blur": "🖼 Whole photo", "pem_fit_fit": "◻️ No backdrop", "pem_fit_str": "↔️ Stretch",
         "pem_sh_sq": "⬜ Normal", "pem_sh_rd": "🟦 Rounded", "pem_sh_ci": "⚪ Circle",
         "b_pem_make": "✅ Create emoji", "b_pem_new": "🖼 New photo", "b_pem_rot": "🔄 Rotate",
     },
@@ -13591,7 +13603,7 @@ PEM_L = {
         "pem_working": "⏳ <b>جارٍ إنشاء الإيموجي...</b>\nبضع ثوانٍ فقط.",
         "pem_done": "✅ <b>حزمة الإيموجي جاهزة!</b>\n\n📦 {n} إيموجي ({g}×{g})\n👇 اضغط الزر لإضافتها.\n\n✨ هذه النتيجة، انسخ الرسالة أدناه وأرسلها في أي محادثة:",
         "pem_done_plain": "✅ <b>حزمة الإيموجي جاهزة!</b>\n\n📦 {n} إيموجي ({g}×{g})\n👇 اضغط الزر لإضافتها.",
-        "pem_fit_crop": "✂️ قص", "pem_fit_fit": "🖼 كامل", "pem_fit_str": "↔️ تمديد",
+        "pem_fit_crop": "✂️ قص", "pem_fit_blur": "🖼 الصورة كاملة", "pem_fit_fit": "◻️ بدون خلفية", "pem_fit_str": "↔️ تمديد",
         "pem_sh_sq": "⬜ عادي", "pem_sh_rd": "🟦 زوايا دائرية", "pem_sh_ci": "⚪ دائرة",
         "b_pem_make": "✅ إنشاء الإيموجي", "b_pem_new": "🖼 صورة جديدة", "b_pem_rot": "🔄 تدوير",
     },
@@ -13634,7 +13646,15 @@ def _pem_compose(raw: bytes, g: int, fit: str, sh: str, rot: int):
     if rot % 4:
         im = im.rotate(-90 * (rot % 4), expand=True)
     S = g * EMO_T
-    if fit == "fit":
+    if fit == "blur":                                                     # the WHOLE picture, on a blurred copy of itself (no empty tiles, nothing cut)
+        from PIL import ImageFilter                                       # type: ignore
+        bgim = ImageOps.fit(im, (S, S), _PI.LANCZOS).filter(ImageFilter.GaussianBlur(max(4, S // 28)))
+        bgim = _PI.blend(bgim, _PI.new("RGBA", (S, S), (0, 0, 0, 255)), 0.28)
+        k = min(S / im.width, S / im.height)
+        w, h = max(1, round(im.width * k)), max(1, round(im.height * k))
+        bgim.alpha_composite(im.resize((w, h), _PI.LANCZOS), ((S - w) // 2, (S - h) // 2))
+        out = bgim
+    elif fit == "fit":
         k = min(S / im.width, S / im.height)
         w, h = max(1, round(im.width * k)), max(1, round(im.height * k))
         out = _PI.new("RGBA", (S, S), (0, 0, 0, 0))
@@ -13715,7 +13735,7 @@ def _pem_kb(st: dict, lang: str) -> Kb:
             [Btn(tx(lang, "b_pem_rot"), callback_data="pem_r"), Btn(tx(lang, "b_pem_new"), callback_data="pem_new")],
             [Btn(tx(lang, "b_pem_make"), callback_data="pem_make")],
             [Btn(tx(lang, "b_emo_my"), callback_data="emo_my")],
-            back_row(lang)]
+            back_row(lang, "ask_sticker")]
     return Kb(rows)
 
 
@@ -13745,7 +13765,7 @@ async def pem_on_photo(update: Update, ctx, lang: str) -> None:
     if size > PEM_MAX_BYTES:
         return await msg.reply_text(tx(lang, "pem_big"))
     old = await pem_get(uid) or {}
-    st = {"fid": fid, "g": old.get("g", 3), "fit": old.get("fit", "crop"), "sh": old.get("sh", "sq"), "rot": 0, "wait": 0}
+    st = {"fid": fid, "g": old.get("g", 3), "fit": (old.get("fit") if old.get("fit") in ("blur", "fit", "str") else "blur"), "sh": old.get("sh", "sq"), "rot": 0, "wait": 0}
     await chat_action(ctx, msg.chat_id, "upload_photo")
     try:
         blob, cap, kb = await pem_view(ctx, st, lang)
