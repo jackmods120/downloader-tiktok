@@ -1,6 +1,6 @@
 # ╔══════════════════════════════════════════════════════════════════════════╗
 # ║   JackTik  ·  TikTok Downloader Bot for Telegram                         ║
-# ║   Version : v63   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
+# ║   Version : v64   (Pro)         Stack : FastAPI · PTB 21 · Firebase      ║
 # ║   Owner   : @j4ck_721s          Deploy: Vercel (Python serverless)       ║
 # ╚══════════════════════════════════════════════════════════════════════════╝
 """
@@ -13765,7 +13765,7 @@ async def pem_on_photo(update: Update, ctx, lang: str) -> None:
     if size > PEM_MAX_BYTES:
         return await msg.reply_text(tx(lang, "pem_big"))
     old = await pem_get(uid) or {}
-    st = {"fid": fid, "g": old.get("g", 3), "fit": (old.get("fit") if old.get("fit") in ("blur", "fit", "str") else "blur"), "sh": old.get("sh", "sq"), "rot": 0, "wait": 0}
+    st = {"fid": fid, "g": old.get("g", 3), "fit": (old.get("fit") if old.get("fit") in ("blur", "fit", "str") else "blur"), "sh": "sq", "rot": 0, "wait": 0}       # v64: every new photo starts square (no rounded/circle corners = no empty corners)
     await chat_action(ctx, msg.chat_id, "upload_photo")
     try:
         blob, cap, kb = await pem_view(ctx, st, lang)
